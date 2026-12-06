@@ -166,3 +166,36 @@ test('oembed endpoint validates videoId and caches response', async () => {
     assert.equal(data.title, 'Demo Video');
   });
 });
+
+test('backend handles quota exhaustion (403) and malformed upstream JSON cleanly without leaking keys', async () => {
+  const quotaFetch = async () =>
+    new Response(
+      JSON.stringify({
+        error: { code: 403, message: 'Quota exceeded', errors: [{ reason: 'quotaExceeded' }] },
+      }),
+      { status: 403, headers: { 'Content-Type': 'application/json' } },
+    );
+
+  await withServer({ env: { YOUTUBE_DATA_API_KEY: 'SECRET_TEST_KEY' }, fetchImpl: quotaFetch }, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/youtube/search?q=lofi`);
+    assert.equal(res.status, 403);
+    const text = await res.text();
+    assert.ok(!text.includes('SECRET_TEST_KEY'));
+    const body = JSON.parse(text);
+    assert.equal(body.reason, 'quotaExceeded');
+  });
+
+  const htmlFetch = async () =>
+    new Response('<html><body>502 Bad Gateway</body></html>', {
+      status: 502,
+      headers: { 'Content-Type': 'text/html' },
+    });
+
+  await withServer({ env: { YOUTUBE_DATA_API_KEY: 'SECRET_TEST_KEY' }, fetchImpl: htmlFetch }, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/youtube/search?q=jazz`);
+    assert.equal(res.status, 502);
+    const body = await res.json();
+    assert.ok(body.error.includes('malformed JSON'));
+  });
+});
+

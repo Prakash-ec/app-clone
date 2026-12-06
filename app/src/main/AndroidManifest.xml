@@ -37,6 +37,18 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name="net.openid.appauth.RedirectUriReceiverActivity"
+            android:exported="true"
+            tools:node="merge">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.wavechord.app" />
+            </intent-filter>
+        </activity>
+
         <!-- Lazy WorkManager initialization via WaveChordApplication.workManagerConfiguration -->
         <provider
             android:name="androidx.startup.InitializationProvider"

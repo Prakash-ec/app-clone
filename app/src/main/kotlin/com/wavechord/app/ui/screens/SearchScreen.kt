@@ -82,6 +82,7 @@ fun SearchScreen(
     favoriteIds: Set<String>,
     onQueryChange: (String) -> Unit,
     onSubmitSearch: (String) -> Unit,
+    onClearHistory: () -> Unit = {},
     onLoadMore: () -> Unit,
     onOpenSettingsForAuth: () -> Unit,
     onOpenVideo: (MediaTrack) -> Unit,
@@ -157,6 +158,22 @@ fun SearchScreen(
 
         // Instant Search Suggestions (before or while editing query)
         if (suggestions.isNotEmpty() && !isSearching && (result == null || query != result.query)) {
+            item(key = "sug_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Recent & Suggestions",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = WaveChordPalette.InkMuted,
+                    )
+                    TextButton(onClick = onClearHistory) {
+                        Text("Clear history")
+                    }
+                }
+            }
             items(suggestions, key = { "sug_$it" }) { suggestion ->
                 Row(
                     modifier = Modifier
@@ -253,6 +270,78 @@ fun SearchScreen(
                     }
                 }
 
+                if (result.youTubeStatus == YouTubeSearchCapabilityStatus.RequiresOptionalKeyOrOAuth &&
+                    result.youTubeDirectTarget == null
+                ) {
+                    item(key = "yt_setup_notice") {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = WaveChordPalette.SlateElevated,
+                            border = BorderStroke(1.dp, WaveChordPalette.StudioAmber.copy(alpha = 0.4f)),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Key,
+                                    contentDescription = null,
+                                    tint = WaveChordPalette.StudioAmber,
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Global YouTube Search Requires Backend Key or OAuth",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = WaveChordPalette.InkPrimary,
+                                    )
+                                    Text(
+                                        text = "Matched ${result.youTubeFeedMatches.size} videos from public YouTube RSS feeds. Set YOUTUBE_DATA_API_KEY on the WaveChord backend or connect YouTube OAuth in Account for global search, or paste any YouTube video URL above to play directly.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = WaveChordPalette.InkMuted,
+                                    )
+                                }
+                                TextButton(onClick = onOpenSettingsForAuth) {
+                                    Text("Setup")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (result.errors.isNotEmpty() && result.youTubeApiVideos.isEmpty()) {
+                    item(key = "search_error_banner") {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = WaveChordPalette.CrimsonAlert.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, WaveChordPalette.CrimsonAlert.copy(alpha = 0.45f)),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Partial Provider Notice",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = WaveChordPalette.CrimsonAlert,
+                                    )
+                                    Text(
+                                        text = result.errors.take(2).joinToString(" • "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = WaveChordPalette.InkMuted,
+                                    )
+                                }
+                                TextButton(onClick = { onSubmitSearch(result.query) }) {
+                                    Text("Retry")
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (result.youTubeApiVideos.isNotEmpty()) {
                     items(result.youTubeApiVideos, key = { "ytapi_${it.id}" }) { track ->
                         YouTubeVideoCompactRow(
@@ -294,47 +383,6 @@ fun SearchScreen(
                             onToggleFavorite = { onToggleFavorite(track) },
                             onAddToPlaylist = onAddToPlaylist,
                         )
-                    }
-                }
-
-                if (result.youTubeStatus == YouTubeSearchCapabilityStatus.RequiresOptionalKeyOrOAuth &&
-                    result.youTubeDirectTarget == null
-                ) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = WaveChordPalette.SlateElevated,
-                            border = BorderStroke(1.dp, WaveChordPalette.StudioAmber.copy(alpha = 0.4f)),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Key,
-                                    contentDescription = null,
-                                    tint = WaveChordPalette.StudioAmber,
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Global YouTube Search Requires Backend Key or OAuth",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = WaveChordPalette.InkPrimary,
-                                    )
-                                    Text(
-                                        text = "Matched ${result.youTubeFeedMatches.size} videos from public YouTube RSS feeds. Set YOUTUBE_DATA_API_KEY on the backend or connect YouTube OAuth in Account for global search, or paste any YouTube video URL above to play directly.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = WaveChordPalette.InkMuted,
-                                    )
-                                }
-                                TextButton(onClick = onOpenSettingsForAuth) {
-                                    Text("Setup")
-                                }
-                            }
-                        }
                     }
                 }
             }

@@ -9,6 +9,9 @@ import com.wavechord.core.model.MediaSourceKind
 import com.wavechord.core.model.MediaTrack
 import com.wavechord.core.model.ProviderId
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -202,17 +205,20 @@ class InternetArchiveProvider(
                     "&sort[]=downloads+desc&rows=${limit.coerceIn(1, 25)}&output=json"
                 val obj = getJson(url)
                 val docs = obj.optJSONObject("response")?.optJSONArray("docs") ?: JSONArray()
-                val tracks = mutableListOf<MediaTrack>()
-                for (i in 0 until minOf(docs.length(), limit.coerceAtMost(8))) {
-                    val doc = docs.optJSONObject(i) ?: continue
-                    val identifier = doc.optString("identifier").takeIf { it.isNotBlank() } ?: continue
-                    val title = doc.optString("title").takeIf { it.isNotBlank() } ?: identifier
-                    val creator = doc.optString("creator").takeIf { it.isNotBlank() } ?: "Archive Contributor"
-                    val licenseUrl = doc.optString("licenseurl").takeIf { it.isNotBlank() }
-                    val downloads = doc.optLong("downloads", 0L).takeIf { it > 0L }
-                    resolveItemStream(identifier, title, creator, licenseUrl, downloads)?.let(tracks::add)
+                val count = minOf(docs.length(), limit.coerceAtMost(4))
+                coroutineScope {
+                    (0 until count).mapNotNull { i ->
+                        val doc = docs.optJSONObject(i) ?: return@mapNotNull null
+                        val identifier = doc.optString("identifier").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        val title = doc.optString("title").takeIf { it.isNotBlank() } ?: identifier
+                        val creator = doc.optString("creator").takeIf { it.isNotBlank() } ?: "Archive Contributor"
+                        val licenseUrl = doc.optString("licenseurl").takeIf { it.isNotBlank() }
+                        val downloads = doc.optLong("downloads", 0L).takeIf { it > 0L }
+                        async {
+                            resolveItemStream(identifier, title, creator, licenseUrl, downloads)
+                        }
+                    }.awaitAll().filterNotNull()
                 }
-                tracks
             }
         }
 

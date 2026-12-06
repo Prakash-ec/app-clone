@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import com.wavechord.app.data.ConnectionDiagnosticsSnapshot
 import com.wavechord.app.data.DiscoverySnapshot
 import com.wavechord.app.data.FeedCategory
 import com.wavechord.app.data.FeedShelf
@@ -43,6 +44,7 @@ import com.wavechord.core.network.ITunesCatalogProvider
 import com.wavechord.core.network.InternetArchiveProvider
 import com.wavechord.core.network.LrcLibProvider
 import com.wavechord.core.network.MusicBrainzProvider
+import com.wavechord.core.network.WaveChordBackendClient
 import com.wavechord.core.network.YouTubeDataApiProvider
 import com.wavechord.core.network.YouTubeOEmbedProvider
 import com.wavechord.core.network.YouTubeRssFeedProvider
@@ -157,7 +159,10 @@ class WaveChordAppIntegrationTest {
         repo.seedDefaultFeedsIfEmpty()
         val home = repo.loadDiscoveryHome(category = FeedCategory.ALL, forceRefresh = true)
         assertTrue(home.youTubeShelves.isNotEmpty())
-        assertTrue(home.homeFeedVideos.isNotEmpty())
+        assertTrue(
+            "Expected non-empty homeFeedVideos; shelfErrors=${home.youTubeShelves.mapNotNull { it.error }}, notes=${home.providerNotes}",
+            home.homeFeedVideos.isNotEmpty(),
+        )
         assertTrue(home.audiusTrending.isNotEmpty())
 
         val search = repo.searchUnified("Tiny Desk")
@@ -299,7 +304,7 @@ class WaveChordAppIntegrationTest {
                     vaultDiagnostics = VaultSecurityDiagnostics(usingAndroidKeystore = true),
                     cacheUsageBytes = 0L,
                     onOpenAuthSheet = {},
-                    onSaveCredentials = { _, _ -> },
+                    onSaveCustomOAuthClientId = {},
                     onToggleProvider = { _, _ -> },
                     onCrossfadeChanged = {},
                     onOpenEqualizer = {},
@@ -308,12 +313,54 @@ class WaveChordAppIntegrationTest {
                     onFilterNonMusicChanged = {},
                     onDynamicPaletteChanged = {},
                     contentPadding = PaddingValues(0.dp),
+                    isGoogleSignInConfigured = true,
+                    isYouTubeOAuthConfigured = true,
+                    connectionDiagnostics = ConnectionDiagnosticsSnapshot(
+                        backendOnline = true,
+                        backendLatencyMs = 45L,
+                        youtubeDataApiAvailable = true,
+                        rssReachable = true,
+                        audiusReachable = true,
+                    ),
+                    isTestingConnection = false,
+                    onTestConnection = {},
                 )
             }
         }
         composeRule.onNodeWithText("Settings").assertIsDisplayed()
         composeRule.onNodeWithText("Android Keystore Hardware AES-256-GCM", substring = true).assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Optional Provider Credentials"))
         composeRule.onNodeWithText("Optional Provider Credentials").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Configured"))
+        composeRule.onNodeWithText("Configured").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Not connected"))
+        composeRule.onNodeWithText("Not connected").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Available"))
+        composeRule.onNodeWithText("Available").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Online"))
+        composeRule.onNodeWithText("Online").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Test Connection"))
+        composeRule.onNodeWithText("Test Connection").assertIsDisplayed()
+    }
+
+    @Test
+    fun `WaveChordBackendClient pingHealth parses configured backend state`() = runTest {
+        val base = server.url("").toString().trimEnd('/')
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.path == "/health") {
+                    return MockResponse()
+                        .setResponseCode(200)
+                        .setBody("""{"service":"wavechord-backend","status":"ok","youtubeSearchConfigured":true,"regionCode":"US"}""")
+                }
+                return MockResponse().setResponseCode(404)
+            }
+        }
+        val client = WaveChordBackendClient(OkHttpClient(), base)
+        val health = client.pingHealth()
+        assertTrue(health.online)
+        assertTrue(health.youtubeSearchConfigured)
+        assertTrue(health.latencyMs >= 0L)
     }
 
     @Test

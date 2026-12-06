@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.wavechord.app.AppContainer
+import com.wavechord.app.data.ConnectionDiagnosticsSnapshot
 import com.wavechord.app.data.DiscoverySnapshot
 import com.wavechord.app.data.FeedCategory
 import com.wavechord.app.data.UnifiedSearchResult
@@ -30,6 +31,9 @@ import com.wavechord.core.model.YouTubeFeedSource
 import com.wavechord.core.model.YouTubeUrlParser
 import com.wavechord.player.media3.MusicPlaybackUiState
 import com.wavechord.player.youtube.YouTubePlayerState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class ActiveEngineKind {
     NONE,
@@ -142,12 +147,26 @@ class MainViewModel(
     private val _isAuthLoading = MutableStateFlow(false)
     val isAuthLoading: StateFlow<Boolean> = _isAuthLoading.asStateFlow()
 
+    private val _connectionDiagnostics = MutableStateFlow<ConnectionDiagnosticsSnapshot?>(null)
+    val connectionDiagnostics: StateFlow<ConnectionDiagnosticsSnapshot?> = _connectionDiagnostics.asStateFlow()
+
+    private val _isTestingConnection = MutableStateFlow(false)
+    val isTestingConnection: StateFlow<Boolean> = _isTestingConnection.asStateFlow()
+
+    private var discoveryJob: Job? = null
+    private var searchJob: Job? = null
+    private var searchDebounceJob: Job? = null
     private var lastLyricsTrackId: String? = null
 
     init {
         viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                sessionStore.ensureLoadedFromDisk()
+                sessionStore.recoverPendingTransitionOnStartup()
+            }
             repo.seedDefaultFeedsIfEmpty()
             refreshDiscovery(force = false)
+            runConnectionTest(silent = true)
             if (container.localMediaScanner.hasAudioPermission()) {
                 repo.scanLocalMusic()
             }
@@ -180,10 +199,19 @@ class MainViewModel(
 
     fun refreshDiscovery(force: Boolean = true) {
         val cat = _selectedCategory.value
-        viewModelScope.launch {
+        discoveryJob?.cancel()
+        discoveryJob = viewModelScope.launch {
             _isDiscoveryLoading.value = true
-            _discovery.value = repo.loadDiscoveryHome(category = cat, forceRefresh = force)
-            _isDiscoveryLoading.value = false
+            try {
+                repo.observeDiscoveryHome(category = cat, forceRefresh = force).collect { snapshot ->
+                    _discovery.value = snapshot
+                    if (snapshot.homeFeedVideos.isNotEmpty() || snapshot.audiusTrending.isNotEmpty()) {
+                        _isDiscoveryLoading.value = false
+                    }
+                }
+            } finally {
+                _isDiscoveryLoading.value = false
+            }
         }
     }
 
@@ -211,20 +239,43 @@ class MainViewModel(
 
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
-        viewModelScope.launch {
+        searchDebounceJob?.cancel()
+        searchDebounceJob = viewModelScope.launch {
+            delay(250L)
             _searchSuggestions.value = repo.searchSuggestions(query)
+        }
+    }
+
+    fun clearSearchHistory() {
+        viewModelScope.launch {
+            repo.clearSearchHistory()
+            _searchSuggestions.value = emptyList()
+            _statusMessage.value = "Search history cleared"
         }
     }
 
     fun submitSearch(query: String = _searchQuery.value) {
         val q = query.trim()
         if (q.isEmpty()) return
+        searchDebounceJob?.cancel()
+        searchJob?.cancel()
         _searchQuery.value = q
-        viewModelScope.launch {
+        searchJob = viewModelScope.launch {
             _isSearching.value = true
-            _searchResult.value = repo.searchUnified(q)
             _searchSuggestions.value = emptyList()
-            _isSearching.value = false
+            try {
+                repo.searchProgressive(q).collect { partial ->
+                    _searchResult.value = partial
+                    val hasAnyYt = partial.youTubeDirectTarget != null ||
+                        partial.youTubeApiVideos.isNotEmpty() ||
+                        partial.youTubeFeedMatches.isNotEmpty()
+                    if (hasAnyYt) {
+                        _isSearching.value = false
+                    }
+                }
+            } finally {
+                _isSearching.value = false
+            }
         }
     }
 
@@ -557,10 +608,31 @@ class MainViewModel(
         viewModelScope.launch { repo.updateSettings { it.copy(useDynamicAlbumPalette = enabled) } }
     }
 
-    fun saveCustomCredentials(apiKey: String?, oauthClientId: String?) {
-        sessionStore.setCustomYouTubeApiKey(apiKey)
+    fun saveCustomOAuthClientId(oauthClientId: String?) {
+        sessionStore.setCustomYouTubeApiKey(null)
         sessionStore.setCustomOAuthClientId(oauthClientId)
-        _statusMessage.value = "Credentials saved to encrypted Keystore vault."
+        _statusMessage.value = if (oauthClientId.isNullOrBlank()) {
+            "Cleared custom OAuth override; using build configuration."
+        } else {
+            "Custom OAuth Client ID saved to encrypted Keystore vault."
+        }
+    }
+
+    fun runConnectionTest(silent: Boolean = false) {
+        if (_isTestingConnection.value) return
+        viewModelScope.launch {
+            _isTestingConnection.value = true
+            val result = repo.testConnections()
+            _connectionDiagnostics.value = result
+            _isTestingConnection.value = false
+            if (!silent) {
+                _statusMessage.value = if (result.backendOnline) {
+                    "Backend Online (${result.backendLatencyMs} ms) • Data API: ${if (result.youtubeDataApiAvailable) "Available" else "Unavailable"}"
+                } else {
+                    "Backend Offline: ${result.backendMessage}"
+                }
+            }
+        }
     }
 
     fun reportAuthMessage(message: String) {

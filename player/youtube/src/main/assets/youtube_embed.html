@@ -19,9 +19,20 @@
   <div id="player"></div>
   <script>
     var player = null;
-    var pendingVideoId = null;
-    var pendingStartSec = 0;
+    var isIframeApiReady = false;
+    var loadedInConstructorId = null;
     var pollTimer = null;
+
+    function sanitizeVideoId(raw) {
+      if (!raw) return null;
+      var cleaned = String(raw).replace(/[^A-Za-z0-9_-]/g, '');
+      return cleaned.length > 0 ? cleaned : null;
+    }
+
+    var searchParams = new URLSearchParams(window.location.search || '');
+    var pendingVideoId = sanitizeVideoId(searchParams.get('videoId'));
+    var rawStart = parseInt(searchParams.get('start') || '0', 10);
+    var pendingStartSec = isNaN(rawStart) || rawStart < 0 ? 0 : rawStart;
 
     function notifyBridge(event, payload) {
       try {
@@ -31,16 +42,15 @@
       } catch (e) {}
     }
 
-    var tag = document.createElement('script');
-    tag.src = 'https://www.youtube.com/iframe_api';
-    var firstScriptTag = document.getElementsByTagName('script')[0];
-    firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
-
-    function onYouTubeIframeAPIReady() {
+    function createPlayerIfNeeded() {
+      if (!isIframeApiReady || !pendingVideoId || player || typeof YT === 'undefined' || !YT.Player) {
+        return;
+      }
+      loadedInConstructorId = pendingVideoId;
       player = new YT.Player('player', {
         width: '100%',
         height: '100%',
-        videoId: pendingVideoId || undefined,
+        videoId: pendingVideoId,
         playerVars: {
           autoplay: 1,
           playsinline: 1,
@@ -50,13 +60,17 @@
           controls: 1,
           modestbranding: 1,
           iv_load_policy: 3,
+          start: pendingStartSec > 0 ? Math.floor(pendingStartSec) : undefined,
           origin: 'https://appassets.androidplatform.net'
         },
         events: {
           onReady: function () {
-            notifyBridge('ready', {});
-            if (pendingVideoId) {
+            notifyBridge('ready', { videoId: loadedInConstructorId || pendingVideoId || '' });
+            if (pendingVideoId && pendingVideoId !== loadedInConstructorId) {
+              loadedInConstructorId = pendingVideoId;
               player.loadVideoById({ videoId: pendingVideoId, startSeconds: pendingStartSec || 0 });
+            } else if (player && player.playVideo) {
+              try { player.playVideo(); } catch (_) {}
             }
             startPolling();
           },
@@ -78,6 +92,25 @@
         }
       });
     }
+
+    window.onYouTubeIframeAPIReady = function () {
+      isIframeApiReady = true;
+      createPlayerIfNeeded();
+    };
+
+    function loadIframeApiScript() {
+      if (document.getElementById('yt-iframe-api-script')) return;
+      var tag = document.createElement('script');
+      tag.id = 'yt-iframe-api-script';
+      tag.src = 'https://www.youtube.com/iframe_api';
+      tag.onerror = function () {
+        notifyBridge('error', { code: 2, message: 'Failed to load YouTube IFrame API script.' });
+      };
+      var firstScriptTag = document.getElementsByTagName('script')[0];
+      firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+    }
+
+    loadIframeApiScript();
 
     function pushMeta() {
       if (!player) return;
@@ -131,10 +164,23 @@
 
     window.wavechordPlayer = {
       loadVideo: function (videoId, startSeconds) {
-        pendingVideoId = videoId;
+        var safeId = sanitizeVideoId(videoId);
+        if (!safeId) {
+          notifyBridge('error', { code: 2, message: 'Invalid YouTube video ID.' });
+          return;
+        }
+        pendingVideoId = safeId;
         pendingStartSec = startSeconds || 0;
-        if (player && player.loadVideoById) {
-          player.loadVideoById({ videoId: videoId, startSeconds: pendingStartSec });
+        if (!isIframeApiReady) {
+          loadIframeApiScript();
+        }
+        if (!player) {
+          createPlayerIfNeeded();
+          return;
+        }
+        if (player.loadVideoById) {
+          loadedInConstructorId = safeId;
+          player.loadVideoById({ videoId: safeId, startSeconds: pendingStartSec });
         }
       },
       play: function () {

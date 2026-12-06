@@ -55,9 +55,9 @@ class YouTubeOEmbedProvider(
                 val authorUrl = obj.optString("author_url").takeIf { it.isNotBlank() }
                 VideoDetailModel(
                     videoId = videoId,
-                    title = obj.optString("title", "YouTube Video"),
+                    title = RssAtomParser.decodeHtmlEntities(obj.optString("title", "YouTube Video")),
                     channelId = null,
-                    channelTitle = obj.optString("author_name", "YouTube Creator"),
+                    channelTitle = RssAtomParser.decodeHtmlEntities(obj.optString("author_name", "YouTube Creator")),
                     channelUrl = authorUrl,
                     description = "Resolved via official YouTube oEmbed interface (No API key required).",
                     thumbnailUrl = obj.optString("thumbnail_url")
@@ -241,14 +241,14 @@ class YouTubeDataApiProvider(
                 add(
                     MediaTrack(
                         id = "yt:$videoId",
-                        title = snippet.optString("title", "Video"),
-                        artist = snippet.optString("channelTitle", "YouTube"),
+                        title = com.wavechord.core.model.RssAtomParser.decodeHtmlEntities(snippet.optString("title", "Video")),
+                        artist = com.wavechord.core.model.RssAtomParser.decodeHtmlEntities(snippet.optString("channelTitle", "YouTube")),
                         durationMs = parseIso8601DurationMs(details?.optString("duration")) ?: 0L,
                         artworkUrl = thumb,
                         sourceKind = MediaSourceKind.YOUTUBE_VIDEO,
                         youtubeVideoId = videoId,
                         channelId = snippet.optString("channelId").takeIf { it.isNotBlank() },
-                        channelTitle = snippet.optString("channelTitle").takeIf { it.isNotBlank() },
+                        channelTitle = com.wavechord.core.model.RssAtomParser.decodeHtmlEntities(snippet.optString("channelTitle")).takeIf { it.isNotBlank() },
                         publishedAt = snippet.optString("publishedAt").takeIf { it.isNotBlank() },
                         viewCount = stats?.optString("viewCount")?.toLongOrNull(),
                         description = snippet.optString("description").takeIf { it.isNotBlank() },

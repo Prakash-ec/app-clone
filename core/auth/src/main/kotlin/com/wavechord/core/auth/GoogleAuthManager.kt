@@ -52,17 +52,20 @@ class GoogleAuthManager(
 
     fun effectiveServerClientId(): String? =
         defaultServerClientId.takeIf { it.isNotBlank() }
-            ?: effectiveOAuthClientId()
+
+    fun isGoogleSignInConfigured(): Boolean = !effectiveServerClientId().isNullOrBlank()
+
+    fun isYouTubeOAuthConfigured(): Boolean = !effectiveOAuthClientId().isNullOrBlank()
 
     /**
      * Sign in with Google via official Android Credential Manager (`GetGoogleIdOption`).
      * Requires an Activity context and a Google Cloud OAuth Web Client ID configured as
-     * serverClientId (either via build config or user Settings).
+     * serverClientId in `local.properties` (`GOOGLE_SERVER_CLIENT_ID`).
      */
     suspend fun signInWithCredentialManager(activity: Activity): AuthResult {
         val serverClientId = effectiveServerClientId()
             ?: return AuthResult.NeedsConfiguration(
-                "No Google OAuth Client ID is configured yet. Add your OAuth Client ID in Settings -> Authentication (or build with GOOGLE_SERVER_CLIENT_ID) to enable official Google Sign-In.",
+                "Google Sign-In is not configured. Set GOOGLE_SERVER_CLIENT_ID (Web OAuth Client ID) in local.properties and rebuild.",
             )
 
         return try {
@@ -126,12 +129,12 @@ class GoogleAuthManager(
      * for connecting optional YouTube account access (`youtube.readonly`).
      */
     fun buildYouTubeOAuthIntent(
-        redirectUri: Uri = Uri.parse(DEFAULT_REDIRECT_URI),
+        redirectUri: Uri = Uri.parse("${context.packageName}:/oauth2redirect"),
     ): Result<Intent> {
         val clientId = effectiveOAuthClientId()
             ?: return Result.failure(
                 IllegalStateException(
-                    "Configure an Android OAuth Client ID in Settings before connecting a YouTube account.",
+                    "YouTube OAuth is not configured. Set GOOGLE_OAUTH_ANDROID_CLIENT_ID in local.properties (or add a custom Android OAuth Client ID in Settings).",
                 ),
             )
 

@@ -68,6 +68,22 @@ class YouTubePlayerController {
         }
     }
 
+    fun markInitialVideoLoading(videoId: String) {
+        val safeId = videoId.replace(Regex("[^A-Za-z0-9_-]"), "")
+        if (safeId.isEmpty()) return
+        pendingVideoId = safeId
+        pendingStartSec = 0.0
+        _state.update {
+            it.copy(
+                videoId = safeId,
+                errorCode = null,
+                errorMessage = null,
+                positionMs = 0L,
+                status = YouTubePlaybackStatus.BUFFERING,
+            )
+        }
+    }
+
     fun loadVideo(videoId: String, startMs: Long = 0L) {
         val safeId = videoId.replace(Regex("[^A-Za-z0-9_-]"), "")
         if (safeId.isEmpty()) return
@@ -155,8 +171,11 @@ class YouTubePlayerController {
         when (event) {
             "ready" -> {
                 _state.update { it.copy(isApiReady = true) }
+                val readyVideoId = obj.optString("videoId").takeIf { it.isNotBlank() }
                 pendingVideoId?.let { vid ->
-                    loadVideo(vid, (pendingStartSec * 1000.0).toLong())
+                    if (readyVideoId != vid) {
+                        loadVideo(vid, (pendingStartSec * 1000.0).toLong())
+                    }
                 }
             }
             "state", "tick" -> {

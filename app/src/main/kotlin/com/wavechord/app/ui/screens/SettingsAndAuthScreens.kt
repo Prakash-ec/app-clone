@@ -57,9 +57,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.wavechord.app.data.ConnectionDiagnosticsSnapshot
 import com.wavechord.app.ui.components.AuthTierPill
 import com.wavechord.app.ui.components.formatCompactCount
 import com.wavechord.app.ui.theme.WaveChordPalette
@@ -79,7 +79,7 @@ fun SettingsScreen(
     vaultDiagnostics: VaultSecurityDiagnostics,
     cacheUsageBytes: Long,
     onOpenAuthSheet: () -> Unit,
-    onSaveCredentials: (apiKey: String?, oauthClientId: String?) -> Unit,
+    onSaveCustomOAuthClientId: (oauthClientId: String?) -> Unit,
     onToggleProvider: (ProviderId, Boolean) -> Unit,
     onCrossfadeChanged: (Int) -> Unit,
     onOpenEqualizer: () -> Unit,
@@ -88,15 +88,20 @@ fun SettingsScreen(
     onFilterNonMusicChanged: (Boolean) -> Unit,
     onDynamicPaletteChanged: (Boolean) -> Unit,
     contentPadding: PaddingValues,
+    isGoogleSignInConfigured: Boolean = false,
+    isYouTubeOAuthConfigured: Boolean = false,
+    connectionDiagnostics: ConnectionDiagnosticsSnapshot? = null,
+    isTestingConnection: Boolean = false,
+    onTestConnection: () -> Unit = {},
 ) {
-    var apiKeyInput by remember(authVault.customYouTubeApiKey) {
-        mutableStateOf(authVault.customYouTubeApiKey.orEmpty())
-    }
     var oauthClientInput by remember(authVault.customOAuthClientId) {
         mutableStateOf(authVault.customOAuthClientId.orEmpty())
     }
 
     val activeSession = authVault.sessions.firstOrNull { it.sessionId == authVault.activeSessionId }
+    val ytOAuthConnected = activeSession?.hasYouTubeOAuth == true
+    val ytDataApiAvailable = (connectionDiagnostics?.youtubeDataApiAvailable == true) || ytOAuthConnected
+    val backendOnline = connectionDiagnostics?.backendOnline == true
 
     LazyColumn(
         modifier = Modifier
@@ -161,7 +166,7 @@ fun SettingsScreen(
             }
         }
 
-        // Optional User-Supplied Credentials (never mandatory)
+        // Optional Provider Credentials & Automated Configuration Status
         item {
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -181,38 +186,102 @@ fun SettingsScreen(
                         AuthTierPill(AuthTier.PROVIDER_API_KEY_OPTIONAL)
                     }
                     Text(
-                        text = "Startup, local music, RSS feeds, oEmbed, Audius, MusicBrainz, Archive.org, and LRCLIB require ZERO keys. Add optional credentials below only if you want global YouTube Data API v3 search or your own OAuth Client ID.",
+                        text = "Google Sign-In uses the configured Web OAuth Client ID automatically, YouTube OAuth uses the configured Android OAuth Client via AppAuth PKCE, and global YouTube Data API search uses the server-side Render backend key. You never need to paste a shared YouTube API key into the app.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = WaveChordPalette.InkMuted,
                     )
-                    OutlinedTextField(
-                        value = apiKeyInput,
-                        onValueChange = { apiKeyInput = it },
-                        label = { Text("Optional YouTube Data API v3 Key") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+
+                    ConfigStatusRow(
+                        label = "Google Sign-In",
+                        status = if (isGoogleSignInConfigured) "Configured" else "Not configured",
+                        positive = isGoogleSignInConfigured,
+                        detail = if (isGoogleSignInConfigured) {
+                            "Uses configured Web OAuth Client ID via Android Credential Manager."
+                        } else {
+                            "Missing GOOGLE_SERVER_CLIENT_ID in local.properties (required for Credential Manager)."
+                        },
                     )
+                    ConfigStatusRow(
+                        label = "YouTube OAuth",
+                        status = if (ytOAuthConnected) "Connected" else "Not connected",
+                        positive = ytOAuthConnected,
+                        detail = when {
+                            ytOAuthConnected -> "Connected as ${activeSession?.youtubeChannelTitle ?: "YouTube channel"} (AppAuth PKCE, youtube.readonly)."
+                            isYouTubeOAuthConfigured || oauthClientInput.isNotBlank() ->
+                                "Android OAuth client is configured. Connect your account from the Account tab to access your channel and personalized OAuth search."
+                            else -> "Missing GOOGLE_OAUTH_ANDROID_CLIENT_ID in local.properties (or set an optional custom override below)."
+                        },
+                    )
+                    ConfigStatusRow(
+                        label = "YouTube Data API",
+                        status = if (ytDataApiAvailable) "Available" else "Unavailable",
+                        positive = ytDataApiAvailable,
+                        detail = when {
+                            connectionDiagnostics?.youtubeDataApiAvailable == true ->
+                                "Available via server-side API key on https://wavechord-backend.onrender.com (no secrets in APK)."
+                            ytOAuthConnected ->
+                                "Available via your connected YouTube OAuth token."
+                            else -> "Set YOUTUBE_DATA_API_KEY in Render environment variables for unauthenticated global search, or connect YouTube OAuth. Public RSS, oEmbed, Audius & local audio work without it."
+                        },
+                    )
+                    ConfigStatusRow(
+                        label = "Backend",
+                        status = if (isTestingConnection && connectionDiagnostics == null) {
+                            "Testing..."
+                        } else if (backendOnline) {
+                            "Online"
+                        } else {
+                            "Offline"
+                        },
+                        positive = backendOnline,
+                        detail = when {
+                            connectionDiagnostics == null ->
+                                "Tap Test Connection to verify https://wavechord-backend.onrender.com and public discovery providers."
+                            connectionDiagnostics.backendOnline ->
+                                "https://wavechord-backend.onrender.com • ${connectionDiagnostics.backendLatencyMs}ms • YouTube RSS: ${if (connectionDiagnostics.rssReachable) "OK" else "Slow"} • Audius: ${if (connectionDiagnostics.audiusReachable) "OK" else "Slow"}"
+                            else -> "https://wavechord-backend.onrender.com unreachable (${connectionDiagnostics.backendMessage}). Direct YouTube RSS, oEmbed, Audius & local playback still run."
+                        },
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FilledTonalButton(
+                            onClick = onTestConnection,
+                            enabled = !isTestingConnection,
+                        ) {
+                            if (isTestingConnection) {
+                                CircularProgressIndicator(
+                                    color = WaveChordPalette.ResonanceCyan,
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isTestingConnection) "Testing..." else "Test Connection")
+                        }
+                    }
+
                     OutlinedTextField(
                         value = oauthClientInput,
                         onValueChange = { oauthClientInput = it },
-                        label = { Text("Optional Google OAuth Client ID") },
+                        label = { Text("Optional Custom Android OAuth Client ID Override") },
+                        placeholder = { Text("Leave blank to use configured Android OAuth Client") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = { onSaveCredentials(apiKeyInput, oauthClientInput) }) {
+                        Button(onClick = { onSaveCustomOAuthClientId(oauthClientInput) }) {
                             Icon(Icons.Rounded.Lock, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Save Encrypted")
                         }
                         OutlinedButton(
                             onClick = {
-                                apiKeyInput = ""
                                 oauthClientInput = ""
-                                onSaveCredentials(null, null)
+                                onSaveCustomOAuthClientId(null)
                             },
-                        ) { Text("Clear") }
+                        ) { Text("Reset Override") }
                     }
                 }
             }
@@ -365,6 +434,48 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun ConfigStatusRow(
+    label: String,
+    status: String,
+    positive: Boolean,
+    detail: String,
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = WaveChordPalette.GlassSurface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = WaveChordPalette.InkPrimary,
+                )
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (positive) WaveChordPalette.EmeraldOpen else WaveChordPalette.StudioAmber,
+                )
+            }
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = WaveChordPalette.InkMuted,
+            )
+        }
+    }
+}
+
+@Composable
 fun AccountScreen(
     authVault: AuthVaultSnapshot,
     authBanner: String?,
@@ -379,6 +490,8 @@ fun AccountScreen(
     onDismissBanner: () -> Unit,
     onOpenSettings: () -> Unit,
     contentPadding: PaddingValues,
+    isGoogleSignInConfigured: Boolean = true,
+    isYouTubeOAuthConfigured: Boolean = true,
 ) {
     val activeSession = authVault.sessions.firstOrNull { it.sessionId == authVault.activeSessionId }
 
@@ -556,6 +669,12 @@ fun AccountScreen(
                         Text(if (activeSession?.hasYouTubeOAuth == true) "Reconnect YT" else "YouTube OAuth")
                     }
                 }
+                Text(
+                    text = "Google Sign-In: ${if (isGoogleSignInConfigured) "Configured" else "Not configured"} • " +
+                        "YouTube OAuth: ${if (activeSession?.hasYouTubeOAuth == true) "Connected" else if (isYouTubeOAuthConfigured) "Ready (Not connected)" else "Not configured"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = WaveChordPalette.InkMuted,
+                )
             }
         }
 

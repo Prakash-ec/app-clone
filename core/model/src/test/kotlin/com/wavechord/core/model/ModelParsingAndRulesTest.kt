@@ -79,6 +79,33 @@ class ModelParsingAndRulesTest {
     }
 
     @Test
+    fun `RssAtomParser decodes named, decimal, and hex HTML entities`() {
+        val sampleXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <feed xmlns:yt="http://www.youtube.com/xml/schemas/2015"
+                  xmlns:media="http://search.yahoo.com/mrss/"
+                  xmlns="http://www.w3.org/2005/Atom">
+              <yt:channelId>UCtestChannel1234567890</yt:channelId>
+              <title>Rock &amp; Pop</title>
+              <author><name>Tom &amp; Jerry</name></author>
+              <entry>
+                <yt:videoId>xyz987ABC12</yt:videoId>
+                <yt:channelId>UCtestChannel1234567890</yt:channelId>
+                <title>Live Show &#128064; &amp; &#x27;Remix&#39;</title>
+                <author><name>Tom &amp; Jerry</name></author>
+                <published>2026-11-20T10:00:00+00:00</published>
+              </entry>
+            </feed>
+        """.trimIndent()
+
+        val parsed = RssAtomParser.parse(sampleXml)
+        assertEquals("Rock & Pop", parsed.feedTitle)
+        val first = parsed.entries.first()
+        assertEquals("Live Show \uD83D\uDC40 & 'Remix'", first.title)
+        assertEquals("Tom & Jerry", first.artist)
+    }
+
+    @Test
     fun `LrcParser parses timestamps, offsets, multi-tags, and active line lookup`() {
         val raw = """
             [ti:Test Song]

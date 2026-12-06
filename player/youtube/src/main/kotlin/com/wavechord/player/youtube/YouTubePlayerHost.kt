@@ -5,9 +5,12 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.View
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -16,6 +19,7 @@ import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -54,6 +58,10 @@ fun YouTubePlayerHost(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val initialSafeId = remember { videoId.replace(Regex("[^A-Za-z0-9_-]"), "") }
+    val activeVideoId = remember { mutableStateOf(initialSafeId) }
+    val pageLoaded = remember { mutableStateOf(false) }
+    val pendingScripts = remember { mutableListOf<String>() }
 
     val webView = remember {
         val assetLoader = WebViewAssetLoader.Builder()
@@ -77,6 +85,16 @@ fun YouTubePlayerHost(
             webChromeClient = object : WebChromeClient() {
                 private var customViewCallback: CustomViewCallback? = null
 
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                    if (consoleMessage != null) {
+                        Log.d(
+                            "WaveChordWebView",
+                            "${consoleMessage.messageLevel()}: ${consoleMessage.message()} (${consoleMessage.lineNumber()})",
+                        )
+                    }
+                    return super.onConsoleMessage(consoleMessage)
+                }
+
                 override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                     customViewCallback = callback
                     onFullscreenRequested?.invoke(true)
@@ -98,6 +116,32 @@ fun YouTubePlayerHost(
                         return assetLoader.shouldInterceptRequest(request.url)
                     }
                     return null
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    mainHandler.post {
+                        pageLoaded.value = true
+                        val queued = pendingScripts.toList()
+                        pendingScripts.clear()
+                        queued.forEach { script ->
+                            view?.evaluateJavascript(script, null)
+                        }
+                    }
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?,
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) {
+                        Log.w(
+                            "WaveChordWebView",
+                            "Main frame error ${error?.errorCode}: ${error?.description}",
+                        )
+                    }
                 }
 
                 override fun shouldOverrideUrlLoading(
@@ -124,7 +168,12 @@ fun YouTubePlayerHost(
                 }
             }
 
-            loadUrl("https://appassets.androidplatform.net/assets/youtube_embed.html")
+            val targetUrl = if (initialSafeId.isNotBlank()) {
+                "https://appassets.androidplatform.net/assets/youtube_embed.html?videoId=$initialSafeId"
+            } else {
+                "https://appassets.androidplatform.net/assets/youtube_embed.html"
+            }
+            loadUrl(targetUrl)
         }
     }
 
@@ -132,7 +181,11 @@ fun YouTubePlayerHost(
         object : YouTubeCommandSink {
             override fun evaluateJs(script: String) {
                 mainHandler.post {
-                    webView.evaluateJavascript(script, null)
+                    if (pageLoaded.value) {
+                        webView.evaluateJavascript(script, null)
+                    } else {
+                        pendingScripts.add(script)
+                    }
                 }
             }
         }
@@ -162,9 +215,15 @@ fun YouTubePlayerHost(
     }
 
     LaunchedEffect(videoId) {
-        if (videoId.isNotBlank()) {
+        val safeId = videoId.replace(Regex("[^A-Za-z0-9_-]"), "")
+        if (safeId.isNotBlank()) {
             onBeforePlaybackStart()
-            controller.loadVideo(videoId)
+            if (safeId != activeVideoId.value) {
+                activeVideoId.value = safeId
+                controller.loadVideo(safeId)
+            } else {
+                controller.markInitialVideoLoading(safeId)
+            }
         }
     }
 

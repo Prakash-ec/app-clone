@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -60,11 +61,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,6 +122,16 @@ fun VideoPlayerScreen(
     var showDescription by remember { mutableStateOf(false) }
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
+    var showSlowLoadingActions by remember(videoId) { mutableStateOf(false) }
+
+    LaunchedEffect(videoId, playerState.status, playerState.errorMessage) {
+        if (playerState.isBufferingOrLoading && playerState.errorMessage == null) {
+            delay(12_000L)
+            showSlowLoadingActions = true
+        } else {
+            showSlowLoadingActions = false
+        }
+    }
 
     val detail = detailState.detail
     val currentTrack = MediaTrack(
@@ -142,6 +155,7 @@ fun VideoPlayerScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -202,6 +216,46 @@ fun VideoPlayerScreen(
                         color = WaveChordPalette.YouTubeRed,
                         modifier = Modifier.size(36.dp),
                     )
+                    if (showSlowLoadingActions) {
+                        Surface(
+                            color = WaveChordPalette.ObsidianCanvas.copy(alpha = 0.88f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "Still buffering?",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = WaveChordPalette.InkPrimary,
+                                )
+                                TextButton(
+                                    onClick = {
+                                        showSlowLoadingActions = false
+                                        controller.retry()
+                                    },
+                                ) {
+                                    Text("Retry")
+                                }
+                                TextButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$videoId")),
+                                            )
+                                        }
+                                    },
+                                ) {
+                                    Text("YouTube")
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

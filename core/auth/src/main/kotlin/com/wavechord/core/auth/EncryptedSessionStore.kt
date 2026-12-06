@@ -33,27 +33,43 @@ data class VaultSecurityDiagnostics(
  */
 class EncryptedSessionStore(
     context: Context,
-    private val cipher: SecretCipher = buildBestCipher(context),
+    private val cipher: SecretCipher? = null,
+    deferLoad: Boolean = false,
 ) {
+    private val appContext = context.applicationContext
+    private val resolvedCipher: SecretCipher by lazy { cipher ?: buildBestCipher(appContext) }
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
-    private val vaultDir = File(context.filesDir, "vault").apply { mkdirs() }
+    private val vaultDir = File(appContext.filesDir, "vault").apply { mkdirs() }
     private val vaultFile = File(vaultDir, "wavechord_auth.enc")
     private val tempFile = File(vaultDir, "wavechord_auth.enc.tmp")
 
     private var recoveredCorruption = false
+    private var initializedFromDisk = false
     private val lock = Any()
 
-    private val _state = MutableStateFlow(loadInitial())
+    private val _state = MutableStateFlow(
+        if (deferLoad) AuthVaultSnapshot() else loadInitial().also { initializedFromDisk = true },
+    )
     val state: StateFlow<AuthVaultSnapshot> = _state.asStateFlow()
 
     val diagnostics: VaultSecurityDiagnostics
         get() = VaultSecurityDiagnostics(
-            usingAndroidKeystore = cipher.isHardwareKeystoreBacked,
+            usingAndroidKeystore = resolvedCipher.isHardwareKeystoreBacked,
             recoveredFromCorruptedVault = recoveredCorruption,
         )
+
+    fun ensureLoadedFromDisk() {
+        synchronized(lock) {
+            if (!initializedFromDisk) {
+                val loaded = loadInitial()
+                initializedFromDisk = true
+                _state.value = loaded
+            }
+        }
+    }
 
     fun current(): AuthVaultSnapshot = _state.value
 
@@ -162,7 +178,7 @@ class EncryptedSessionStore(
         if (!vaultFile.exists()) return AuthVaultSnapshot()
         return try {
             val bytes = vaultFile.readBytes()
-            val decrypted = cipher.decrypt(bytes).decodeToString()
+            val decrypted = resolvedCipher.decrypt(bytes).decodeToString()
             json.decodeFromString<AuthVaultSnapshot>(decrypted)
         } catch (_: Throwable) {
             recoveredCorruption = true
@@ -173,7 +189,7 @@ class EncryptedSessionStore(
 
     private fun persistLocked(snapshot: AuthVaultSnapshot) {
         val raw = json.encodeToString(snapshot).encodeToByteArray()
-        val encrypted = cipher.encrypt(raw)
+        val encrypted = resolvedCipher.encrypt(raw)
         tempFile.writeBytes(encrypted)
         if (vaultFile.exists()) vaultFile.delete()
         if (!tempFile.renameTo(vaultFile)) {

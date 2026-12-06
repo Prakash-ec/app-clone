@@ -50,10 +50,24 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+
+data class ConnectionDiagnosticsSnapshot(
+    val backendOnline: Boolean,
+    val backendLatencyMs: Long = 0L,
+    val youtubeDataApiAvailable: Boolean = false,
+    val backendMessage: String = "",
+    val rssReachable: Boolean = false,
+    val audiusReachable: Boolean = false,
+    val testedAtMs: Long = System.currentTimeMillis(),
+)
 
 enum class FeedCategory(val label: String, val youTubeCategoryId: String? = null) {
     ALL("All"),
@@ -122,9 +136,11 @@ class WaveChordRepository(
     private val lrcLib: LrcLibProvider,
     private val localMediaScanner: LocalMediaScanner,
     private val downloadManager: AuthorizedDownloadManager,
-    private val buildYouTubeApiKey: String = "",
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val seedMutex = Mutex()
+    private var seeded = false
+    private var cachedBackendCapabilities: Pair<Boolean, Long>? = null
 
     val settingsFlow: Flow<AppSettingsState> = combine(
         database.settingsDao().observe(),
@@ -134,8 +150,8 @@ class WaveChordRepository(
             runCatching { json.decodeFromString<AppSettingsState>(it) }.getOrNull()
         } ?: AppSettingsState()
         base.copy(
-            hasCustomYouTubeApiKey = !vault.customYouTubeApiKey.isNullOrBlank() || buildYouTubeApiKey.isNotBlank(),
-            hasCustomOAuthClientId = !vault.customOAuthClientId.isNullOrBlank() || !authManager.effectiveOAuthClientId().isNullOrBlank(),
+            hasCustomYouTubeApiKey = false,
+            hasCustomOAuthClientId = !vault.customOAuthClientId.isNullOrBlank() || authManager.isYouTubeOAuthConfigured(),
         )
     }
 
@@ -196,8 +212,8 @@ class WaveChordRepository(
         } ?: AppSettingsState()
         val vault = sessionStore.current()
         return base.copy(
-            hasCustomYouTubeApiKey = !vault.customYouTubeApiKey.isNullOrBlank() || buildYouTubeApiKey.isNotBlank(),
-            hasCustomOAuthClientId = !vault.customOAuthClientId.isNullOrBlank() || !authManager.effectiveOAuthClientId().isNullOrBlank(),
+            hasCustomYouTubeApiKey = false,
+            hasCustomOAuthClientId = !vault.customOAuthClientId.isNullOrBlank() || authManager.isYouTubeOAuthConfigured(),
         )
     }
 
@@ -206,15 +222,69 @@ class WaveChordRepository(
         database.settingsDao().upsert(AppSettingsEntity(settingsJson = json.encodeToString(next)))
     }
 
-    fun effectiveYouTubeApiKey(): String? =
-        sessionStore.current().customYouTubeApiKey?.takeIf { it.isNotBlank() }
-            ?: buildYouTubeApiKey.takeIf { it.isNotBlank() }
+    private suspend fun isBackendYouTubeApiConfigured(forceCheck: Boolean = false): Boolean {
+        val cached = cachedBackendCapabilities
+        val now = System.currentTimeMillis()
+        if (!forceCheck && cached != null && (now - cached.second) < 120_000L) {
+            return cached.first
+        }
+        val bc = backendClient ?: return false
+        val configured = bc.fetchCapabilities().getOrNull()?.youtubeSearchConfigured ?: false
+        cachedBackendCapabilities = configured to now
+        return configured
+    }
+
+    suspend fun testConnections(): ConnectionDiagnosticsSnapshot = coroutineScope {
+        val bcDeferred = async { backendClient?.pingHealth() }
+        val rssDeferred = async {
+            youTubeRss.fetchFeed(
+                YouTubeFeedSource("ch:UC4eYXhJI4-7wSWc8UNRwD4A", "NPR Music", YouTubeFeedType.CHANNEL, "UC4eYXhJI4-7wSWc8UNRwD4A"),
+            ).isSuccess
+        }
+        val audiusDeferred = async {
+            audius.trending(1).isSuccess
+        }
+        val health = bcDeferred.await()
+        val backendApiReady = health?.youtubeSearchConfigured == true
+        if (health != null) {
+            cachedBackendCapabilities = backendApiReady to System.currentTimeMillis()
+        }
+        val hasOAuth = authManager.ensureValidYouTubeAccessToken() != null
+        ConnectionDiagnosticsSnapshot(
+            backendOnline = health?.online == true,
+            backendLatencyMs = health?.latencyMs ?: 0L,
+            youtubeDataApiAvailable = backendApiReady || hasOAuth,
+            backendMessage = health?.message ?: "Backend client unavailable",
+            rssReachable = rssDeferred.await(),
+            audiusReachable = audiusDeferred.await(),
+        )
+    }
 
     private val recentQueries = ArrayDeque<String>()
+    private var historyLoaded = false
 
-    suspend fun seedDefaultFeedsIfEmpty() {
+    private suspend fun ensureSearchHistoryLoaded() {
+        if (historyLoaded) return
+        historyLoaded = true
+        val saved = readStaleCache<List<String>>(CACHE_KEY_SEARCH_HISTORY).orEmpty()
+        if (recentQueries.isEmpty() && saved.isNotEmpty()) {
+            recentQueries.addAll(saved.take(15))
+        }
+    }
+
+    suspend fun clearSearchHistory() {
+        recentQueries.clear()
+        historyLoaded = true
+        writeCache(CACHE_KEY_SEARCH_HISTORY, "LOCAL", emptyList<String>(), TTL_LONG_MS)
+    }
+
+    suspend fun seedDefaultFeedsIfEmpty() = seedMutex.withLock {
+        if (seeded) return@withLock
         val existing = database.feedDao().getAll()
-        if (existing.isNotEmpty()) return
+        if (existing.isNotEmpty()) {
+            seeded = true
+            return@withLock
+        }
         val defaults = listOf(
             SubscribedFeedEntity(
                 id = "pl:PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
@@ -282,12 +352,18 @@ class WaveChordRepository(
             ),
         )
         database.feedDao().insertAllIgnore(defaults)
+        seeded = true
     }
 
     suspend fun loadDiscoveryHome(
         category: FeedCategory = FeedCategory.ALL,
         forceRefresh: Boolean = false,
-    ): DiscoverySnapshot = coroutineScope {
+    ): DiscoverySnapshot = observeDiscoveryHome(category, forceRefresh).last()
+
+    fun observeDiscoveryHome(
+        category: FeedCategory = FeedCategory.ALL,
+        forceRefresh: Boolean = false,
+    ): Flow<DiscoverySnapshot> = flow {
         val settings = currentSettings()
         val enabled = settings.enabledProviders
         val dbFeeds = database.feedDao().getAll().map {
@@ -307,109 +383,154 @@ class WaveChordRepository(
             else -> curatedForCat.ifEmpty { dbFeeds }
         }
 
-        val notes = mutableListOf<String>()
-
-        val shelvesDeferred = if (ProviderId.YOUTUBE_RSS in enabled && feeds.isNotEmpty()) {
-            feeds.map { feed ->
-                async {
-                    val cacheKey = "rss:${feed.id}"
-                    val cached = if (!forceRefresh) readFreshCache<List<MediaTrack>>(cacheKey) else null
-                    val cat = feedCategoryMap[feed.id] ?: FeedCategory.MUSIC
-                    if (cached != null) {
-                        FeedShelf(feed, cached, category = cat)
-                    } else {
-                        val res = youTubeRss.fetchFeed(feed)
-                        res.fold(
-                            onSuccess = { parsed ->
-                                val list = parsed.entries.take(12)
-                                writeCache(cacheKey, ProviderId.YOUTUBE_RSS.name, list, TTL_SHORT_MS)
-                                FeedShelf(feed.copy(title = parsed.feedTitle), list, category = cat)
-                            },
-                            onFailure = { err ->
-                                val stale = readStaleCache<List<MediaTrack>>(cacheKey).orEmpty()
-                                FeedShelf(feed, stale, if (stale.isEmpty()) err.message else null, category = cat)
-                            },
-                        )
-                    }
-                }
+        // Phase 0: Immediate Stale-While-Revalidate cache emission (< 50ms)
+        val cachedShelves = if (ProviderId.YOUTUBE_RSS in enabled) {
+            feeds.mapNotNull { feed ->
+                val list = readStaleCache<List<MediaTrack>>("rss:${feed.id}").orEmpty()
+                if (list.isEmpty()) null else FeedShelf(feed, list, category = feedCategoryMap[feed.id] ?: FeedCategory.MUSIC)
             }
         } else {
             emptyList()
         }
-
-        val trendingDeferred = async {
-            if (ProviderId.YOUTUBE_DATA_API_V3 !in enabled || category == FeedCategory.OPEN_AUDIO) {
-                return@async Pair<List<MediaTrack>, Boolean>(emptyList(), false)
-            }
-            val apiKey = effectiveYouTubeApiKey()
-            val oauth = authManager.ensureValidYouTubeAccessToken()
-            if (!oauth.isNullOrBlank() || !apiKey.isNullOrBlank()) {
-                val res = youTubeDataApi.fetchTrendingVideos(
-                    oauthAccessToken = oauth,
-                    apiKey = apiKey,
-                    videoCategoryId = category.youTubeCategoryId,
-                    maxResults = 15,
-                )
-                return@async (res.getOrNull()?.items.orEmpty() to true)
-            }
-            val bc = backendClient ?: return@async Pair(emptyList(), false)
-            when (val out = bc.fetchTrendingVideos(categoryId = category.youTubeCategoryId, maxResults = 15)) {
-                is BackendSearchOutcome.Success -> out.page.items to true
-                else -> emptyList<MediaTrack>() to false
-            }
-        }
-
-        val audiusDeferred = async {
-            if (ProviderId.AUDIUS !in enabled) return@async emptyList()
-            val cacheKey = "audius:trending"
-            if (!forceRefresh) readFreshCache<List<MediaTrack>>(cacheKey)?.let { return@async it }
-            audius.trending(16).fold(
-                onSuccess = { list ->
-                    writeCache(cacheKey, ProviderId.AUDIUS.name, list, TTL_SHORT_MS)
-                    list
-                },
-                onFailure = { err ->
-                    notes.add("Audius trending unavailable: ${err.message}")
-                    readStaleCache<List<MediaTrack>>(cacheKey).orEmpty()
-                },
+        val cachedAudius = if (ProviderId.AUDIUS in enabled) readStaleCache<List<MediaTrack>>("audius:trending").orEmpty() else emptyList()
+        val cachedIa = if (ProviderId.INTERNET_ARCHIVE in enabled) readStaleCache<List<MediaTrack>>("ia:featured").orEmpty() else emptyList()
+        val cachedRssVideos = interleaveFeedVideos(cachedShelves.map { it.videos })
+        if (cachedRssVideos.isNotEmpty() || cachedAudius.isNotEmpty() || cachedIa.isNotEmpty()) {
+            emit(
+                DiscoverySnapshot(
+                    selectedCategory = category,
+                    homeFeedVideos = cachedRssVideos,
+                    youTubeShelves = cachedShelves,
+                    audiusTrending = cachedAudius,
+                    internetArchiveFeatured = cachedIa,
+                    backendApiReady = cachedBackendCapabilities?.first == true,
+                ),
             )
         }
 
-        val iaDeferred = async {
-            if (ProviderId.INTERNET_ARCHIVE !in enabled) return@async emptyList()
-            val cacheKey = "ia:featured"
-            if (!forceRefresh) readFreshCache<List<MediaTrack>>(cacheKey)?.let { return@async it }
-            internetArchive.trending(10).fold(
-                onSuccess = { list ->
-                    writeCache(cacheKey, ProviderId.INTERNET_ARCHIVE.name, list, TTL_LONG_MS)
-                    list
-                },
-                onFailure = { err ->
-                    notes.add("Internet Archive unavailable: ${err.message}")
-                    readStaleCache<List<MediaTrack>>(cacheKey).orEmpty()
-                },
-            )
+        val notes = mutableListOf<String>()
+
+        // Phase 1: Refresh YouTube RSS + optional Data API Trending concurrently (never blocked by Archive.org)
+        val oauth = authManager.ensureValidYouTubeAccessToken()
+        val backendApiConfigured = if (oauth.isNullOrBlank()) isBackendYouTubeApiConfigured(forceCheck = forceRefresh) else true
+
+        val (freshShelves, trendingVideos) = coroutineScope {
+            val shelvesDeferred = if (ProviderId.YOUTUBE_RSS in enabled && feeds.isNotEmpty()) {
+                feeds.map { feed ->
+                    async {
+                        val cacheKey = "rss:${feed.id}"
+                        val cached = if (!forceRefresh) readFreshCache<List<MediaTrack>>(cacheKey) else null
+                        val cat = feedCategoryMap[feed.id] ?: FeedCategory.MUSIC
+                        if (cached != null) {
+                            FeedShelf(feed, cached, category = cat)
+                        } else {
+                            val res = youTubeRss.fetchFeed(feed)
+                            res.fold(
+                                onSuccess = { parsed ->
+                                    val list = parsed.entries.take(12)
+                                    writeCache(cacheKey, ProviderId.YOUTUBE_RSS.name, list, TTL_SHORT_MS)
+                                    FeedShelf(feed.copy(title = parsed.feedTitle), list, category = cat)
+                                },
+                                onFailure = { err ->
+                                    val stale = readStaleCache<List<MediaTrack>>(cacheKey).orEmpty()
+                                    FeedShelf(feed, stale, if (stale.isEmpty()) err.message else null, category = cat)
+                                },
+                            )
+                        }
+                    }
+                }
+            } else {
+                emptyList()
+            }
+
+            val trendingDeferred = async {
+                if (ProviderId.YOUTUBE_DATA_API_V3 !in enabled || category == FeedCategory.OPEN_AUDIO || !backendApiConfigured) {
+                    return@async emptyList()
+                }
+                if (!oauth.isNullOrBlank()) {
+                    return@async youTubeDataApi.fetchTrendingVideos(
+                        oauthAccessToken = oauth,
+                        apiKey = null,
+                        videoCategoryId = category.youTubeCategoryId,
+                        maxResults = 15,
+                    ).getOrNull()?.items.orEmpty()
+                }
+                val bc = backendClient ?: return@async emptyList()
+                when (val out = bc.fetchTrendingVideos(categoryId = category.youTubeCategoryId, maxResults = 15)) {
+                    is BackendSearchOutcome.Success -> out.page.items
+                    else -> emptyList()
+                }
+            }
+
+            shelvesDeferred.awaitAll() to trendingDeferred.await()
         }
 
-        val shelves = shelvesDeferred.awaitAll()
-        val (trendingVideos, backendReady) = trendingDeferred.await()
-
-        // Interleave videos across shelves so the home feed feels varied and fresh like YouTube mobile
-        val rssFeedVideos = interleaveFeedVideos(shelves.map { it.videos })
+        val rssFeedVideos = interleaveFeedVideos(freshShelves.map { it.videos })
         val combinedFeed = (trendingVideos + rssFeedVideos).distinctBy { it.youtubeVideoId ?: it.id }
 
-        DiscoverySnapshot(
+        val needsAudioRefresh = category == FeedCategory.ALL || category == FeedCategory.OPEN_AUDIO
+        val intermediateSnapshot = DiscoverySnapshot(
             selectedCategory = category,
             homeFeedVideos = combinedFeed,
-            youTubeShelves = shelves,
-            audiusTrending = audiusDeferred.await(),
-            internetArchiveFeatured = iaDeferred.await(),
+            youTubeShelves = freshShelves,
+            audiusTrending = cachedAudius,
+            internetArchiveFeatured = cachedIa,
             providerNotes = notes,
-            backendApiReady = backendReady,
+            backendApiReady = backendApiConfigured,
+        )
+        emit(intermediateSnapshot)
+
+        if (!needsAudioRefresh) return@flow
+
+        // Phase 2: Refresh Open Audio (Audius + parallel Internet Archive) in background
+        val (freshAudius, freshIa) = coroutineScope {
+            val audiusDeferred = async {
+                if (ProviderId.AUDIUS !in enabled) return@async emptyList()
+                val cacheKey = "audius:trending"
+                if (!forceRefresh) readFreshCache<List<MediaTrack>>(cacheKey)?.let { return@async it }
+                audius.trending(16)
+                    .fold(
+                        onSuccess = { list ->
+                            writeCache(cacheKey, ProviderId.AUDIUS.name, list, TTL_SHORT_MS)
+                            list
+                        },
+                        onFailure = { err ->
+                            notes.add("Audius trending unavailable: ${err.message}")
+                            readStaleCache<List<MediaTrack>>(cacheKey).orEmpty()
+                        },
+                    )
+            }
+
+            val iaDeferred = async {
+                if (ProviderId.INTERNET_ARCHIVE !in enabled) return@async emptyList()
+                val cacheKey = "ia:featured"
+                if (!forceRefresh) readFreshCache<List<MediaTrack>>(cacheKey)?.let { return@async it }
+                internetArchive.trending(8)
+                    .fold(
+                        onSuccess = { list ->
+                            writeCache(cacheKey, ProviderId.INTERNET_ARCHIVE.name, list, TTL_LONG_MS)
+                            list
+                        },
+                        onFailure = { err ->
+                            notes.add("Internet Archive unavailable: ${err.message}")
+                            readStaleCache<List<MediaTrack>>(cacheKey).orEmpty()
+                        },
+                    )
+            }
+            audiusDeferred.await() to iaDeferred.await()
+        }
+
+        emit(
+            intermediateSnapshot.copy(
+                audiusTrending = freshAudius,
+                internetArchiveFeatured = freshIa,
+                providerNotes = notes,
+            ),
         )
     }
 
     suspend fun searchSuggestions(prefix: String): List<String> = withContext(Dispatchers.IO) {
+        ensureSearchHistoryLoaded()
         val p = prefix.trim()
         val historyMatches = recentQueries.filter {
             p.isEmpty() || it.contains(p, ignoreCase = true)
@@ -429,120 +550,29 @@ class WaveChordRepository(
             .take(8)
     }
 
-    suspend fun searchUnified(query: String): UnifiedSearchResult = coroutineScope {
+    suspend fun searchUnified(query: String): UnifiedSearchResult =
+        searchProgressive(query).last()
+
+    fun searchProgressive(query: String): Flow<UnifiedSearchResult> = flow {
         val q = query.trim()
+        ensureSearchHistoryLoaded()
         if (q.isNotEmpty()) {
             recentQueries.removeAll { it.equals(q, ignoreCase = true) }
             recentQueries.addFirst(q)
             while (recentQueries.size > 15) recentQueries.removeLast()
+            writeCache(CACHE_KEY_SEARCH_HISTORY, "LOCAL", recentQueries.toList(), TTL_LONG_MS)
         }
 
         val settings = currentSettings()
         val enabled = settings.enabledProviders
-        val apiKey = effectiveYouTubeApiKey()
         val oauthToken = authManager.ensureValidYouTubeAccessToken()
-
-        val parsedTarget = YouTubeUrlParser.parse(q)
-        val directVideoDeferred = async {
-            if (parsedTarget is ParsedYouTubeTarget.Video && ProviderId.YOUTUBE_OEMBED in enabled) {
-                youTubeOEmbed.fetchVideoOEmbed(parsedTarget.videoId).getOrNull()?.let { d ->
-                    MediaTrack(
-                        id = "yt:${d.videoId}",
-                        title = d.title,
-                        artist = d.channelTitle,
-                        artworkUrl = d.thumbnailUrl,
-                        sourceKind = MediaSourceKind.YOUTUBE_VIDEO,
-                        youtubeVideoId = d.videoId,
-                        channelTitle = d.channelTitle,
-                        licenseLabel = "YouTube oEmbed (No API Key)",
-                    )
-                }
-            } else {
-                null
-            }
+        val initialStatus = if (!oauthToken.isNullOrBlank()) {
+            YouTubeSearchCapabilityStatus.ReadyWithOAuth
+        } else {
+            YouTubeSearchCapabilityStatus.RequiresOptionalKeyOrOAuth
         }
 
-        var resolvedYtStatus = when {
-            !oauthToken.isNullOrBlank() -> YouTubeSearchCapabilityStatus.ReadyWithOAuth
-            !apiKey.isNullOrBlank() -> YouTubeSearchCapabilityStatus.ReadyWithApiKey
-            else -> YouTubeSearchCapabilityStatus.RequiresOptionalKeyOrOAuth
-        }
-        var nextPageToken: String? = null
-        var ytSetupMsg: String? = null
-        var ytApiError: String? = null
-
-        val ytApiDeferred = async {
-            if (ProviderId.YOUTUBE_DATA_API_V3 !in enabled || q.isBlank()) {
-                return@async emptyList()
-            }
-            if (!oauthToken.isNullOrBlank() || !apiKey.isNullOrBlank()) {
-                val res = youTubeDataApi.searchVideosPage(q, oauthToken, apiKey, maxResults = 15)
-                res.fold(
-                    onSuccess = { page ->
-                        nextPageToken = page.nextPageToken
-                        page.items
-                    },
-                    onFailure = { err ->
-                        ytApiError = "YouTube Data API: ${err.message}"
-                        emptyList()
-                    },
-                )
-            } else if (backendClient != null) {
-                when (val out = backendClient.searchYouTube(q, maxResults = 15)) {
-                    is BackendSearchOutcome.Success -> {
-                        resolvedYtStatus = YouTubeSearchCapabilityStatus.ReadyViaBackend
-                        nextPageToken = out.page.nextPageToken
-                        out.page.items
-                    }
-                    is BackendSearchOutcome.NotConfigured -> {
-                        resolvedYtStatus = YouTubeSearchCapabilityStatus.RequiresOptionalKeyOrOAuth
-                        ytSetupMsg = out.message
-                        emptyList()
-                    }
-                    is BackendSearchOutcome.Failure -> {
-                        ytSetupMsg = out.message
-                        emptyList()
-                    }
-                }
-            } else {
-                emptyList()
-            }
-        }
-
-        val audiusTracksDeferred = async {
-            if (ProviderId.AUDIUS in enabled && q.isNotBlank()) audius.searchTracks(q, 15) else Result.success(emptyList())
-        }
-        val audiusArtistsDeferred = async {
-            if (ProviderId.AUDIUS in enabled && q.isNotBlank()) audius.searchArtists(q, 6) else Result.success(emptyList())
-        }
-        val iTunesDeferred = async {
-            if (ProviderId.ITUNES_PREVIEWS in enabled && q.isNotBlank()) iTunes.searchSongs(q, 12) else Result.success(emptyList())
-        }
-        val iTunesAlbumsDeferred = async {
-            if (ProviderId.ITUNES_PREVIEWS in enabled && q.isNotBlank()) iTunes.searchAlbums(q, 8) else Result.success(emptyList())
-        }
-        val mbArtistsDeferred = async {
-            if (ProviderId.MUSICBRAINZ in enabled && q.isNotBlank()) musicBrainz.searchArtists(q, 5) else Result.success(emptyList())
-        }
-        val mbAlbumsDeferred = async {
-            if (ProviderId.MUSICBRAINZ in enabled && q.isNotBlank()) musicBrainz.searchAlbums(q, 6) else Result.success(emptyList())
-        }
-        val iaDeferred = async {
-            if (ProviderId.INTERNET_ARCHIVE in enabled && q.isNotBlank()) internetArchive.searchTracks(q, 8) else Result.success(emptyList())
-        }
-        val localDeferred = async {
-            if (q.isNotBlank()) {
-                database.localTrackDao().search(q).map { entity ->
-                    with(localMediaScanner) {
-                        LocalMediaScanner.run { entity.toMediaTrack() }
-                    }
-                }
-            } else {
-                emptyList()
-            }
-        }
-
-        // Local search over cached YouTube RSS + curated feed entries (works 100% offline/no-key)
+        // Phase 0: Immediate local RSS + Local MediaStore matches (< 50ms)
         val cachedRssMatches = if (q.isNotBlank()) {
             val allFeedIds = (database.feedDao().getAll().map { it.id } + allCuratedFeeds.map { it.id }).distinct()
             allFeedIds.flatMap { id ->
@@ -555,43 +585,167 @@ class WaveChordRepository(
             emptyList()
         }
 
-        val errors = mutableListOf<String>()
-        val ytRes = ytApiDeferred.await()
-        ytApiError?.let { errors.add(it) }
-        val audRes = audiusTracksDeferred.await().onFailure { errors.add("Audius: ${it.message}") }.getOrNull().orEmpty()
-        val audArtists = audiusArtistsDeferred.await().getOrNull().orEmpty()
-        val itunesRes = iTunesDeferred.await().onFailure { errors.add("iTunes: ${it.message}") }.getOrNull().orEmpty()
-        val itunesAlbums = iTunesAlbumsDeferred.await().getOrNull().orEmpty()
-        val mbArtists = mbArtistsDeferred.await().getOrNull().orEmpty()
-        val mbAlbums = mbAlbumsDeferred.await().getOrNull().orEmpty()
-        val iaRes = iaDeferred.await().onFailure { errors.add("Internet Archive: ${it.message}") }.getOrNull().orEmpty()
+        val localTracks = if (q.isNotBlank()) {
+            database.localTrackDao().search(q).map { entity ->
+                with(localMediaScanner) {
+                    LocalMediaScanner.run { entity.toMediaTrack() }
+                }
+            }
+        } else {
+            emptyList()
+        }
 
-        UnifiedSearchResult(
+        var current = UnifiedSearchResult(
             query = q,
+            youTubeStatus = initialStatus,
+            youTubeFeedMatches = cachedRssMatches,
+            localTracks = localTracks,
+        )
+        emit(current)
+
+        val parsedTarget = YouTubeUrlParser.parse(q)
+
+        // Phase 1: Fast YouTube Search (Backend / OAuth) + direct URL oEmbed concurrently
+        val errors = mutableListOf<String>()
+        var resolvedYtStatus = initialStatus
+        var nextPageToken: String? = null
+        var ytSetupMsg: String? = null
+
+        val (directTarget, ytVideos) = coroutineScope {
+            val directDeferred = async {
+                if (parsedTarget is ParsedYouTubeTarget.Video && ProviderId.YOUTUBE_OEMBED in enabled) {
+                    youTubeOEmbed.fetchVideoOEmbed(parsedTarget.videoId).getOrNull()?.let { d ->
+                        MediaTrack(
+                            id = "yt:${d.videoId}",
+                            title = d.title,
+                            artist = d.channelTitle,
+                            artworkUrl = d.thumbnailUrl,
+                            sourceKind = MediaSourceKind.YOUTUBE_VIDEO,
+                            youtubeVideoId = d.videoId,
+                            channelTitle = d.channelTitle,
+                            licenseLabel = "YouTube oEmbed (No API Key)",
+                        )
+                    }
+                } else {
+                    null
+                }
+            }
+
+            val ytApiDeferred = async {
+                if (ProviderId.YOUTUBE_DATA_API_V3 !in enabled || q.isBlank()) {
+                    return@async emptyList()
+                }
+                if (!oauthToken.isNullOrBlank()) {
+                    val res = youTubeDataApi.searchVideosPage(q, oauthToken, apiKey = null, maxResults = 15)
+                    res.fold(
+                        onSuccess = { page ->
+                            nextPageToken = page.nextPageToken
+                            page.items
+                        },
+                        onFailure = { err ->
+                            errors.add("YouTube Data API: ${err.message}")
+                            emptyList()
+                        },
+                    )
+                } else if (backendClient != null) {
+                    when (val out = backendClient.searchYouTube(q, maxResults = 15)) {
+                        is BackendSearchOutcome.Success -> {
+                            resolvedYtStatus = YouTubeSearchCapabilityStatus.ReadyViaBackend
+                            nextPageToken = out.page.nextPageToken
+                            cachedBackendCapabilities = true to System.currentTimeMillis()
+                            out.page.items
+                        }
+                        is BackendSearchOutcome.NotConfigured -> {
+                            resolvedYtStatus = YouTubeSearchCapabilityStatus.RequiresOptionalKeyOrOAuth
+                            cachedBackendCapabilities = false to System.currentTimeMillis()
+                            ytSetupMsg = out.message
+                            emptyList()
+                        }
+                        is BackendSearchOutcome.Failure -> {
+                            errors.add("Backend YouTube search: ${out.message}")
+                            ytSetupMsg = out.message
+                            emptyList()
+                        }
+                    }
+                } else {
+                    emptyList()
+                }
+            }
+            directDeferred.await() to ytApiDeferred.await()
+        }
+
+        val dedupedRss = if (ytVideos.isNotEmpty()) {
+            val apiIds = ytVideos.mapNotNull { it.youtubeVideoId }.toSet()
+            cachedRssMatches.filterNot { it.youtubeVideoId in apiIds }
+        } else {
+            cachedRssMatches
+        }
+
+        current = current.copy(
             youTubeStatus = resolvedYtStatus,
-            youTubeApiVideos = ytRes,
+            youTubeApiVideos = ytVideos,
             youTubeNextPageToken = nextPageToken,
             youTubeSetupMessage = ytSetupMsg,
-            youTubeFeedMatches = cachedRssMatches,
-            youTubeDirectTarget = directVideoDeferred.await(),
-            audiusTracks = audRes,
-            iTunesPreviews = itunesRes,
-            internetArchiveTracks = iaRes,
-            localTracks = localDeferred.await(),
-            artists = (audArtists + mbArtists).distinctBy { it.id },
-            albums = (itunesAlbums + mbAlbums).distinctBy { it.id },
-            errors = errors,
+            youTubeFeedMatches = dedupedRss,
+            youTubeDirectTarget = directTarget,
+            errors = errors.toList(),
         )
+        emit(current)
+
+        if (q.isBlank()) return@flow
+
+        // Phase 2: Open Music & Encyclopedia providers concurrently
+        coroutineScope {
+            val audiusTracksDeferred = async {
+                if (ProviderId.AUDIUS in enabled) audius.searchTracks(q, 15) else null
+            }
+            val audiusArtistsDeferred = async {
+                if (ProviderId.AUDIUS in enabled) audius.searchArtists(q, 6) else null
+            }
+            val iTunesDeferred = async {
+                if (ProviderId.ITUNES_PREVIEWS in enabled) iTunes.searchSongs(q, 12) else null
+            }
+            val iTunesAlbumsDeferred = async {
+                if (ProviderId.ITUNES_PREVIEWS in enabled) iTunes.searchAlbums(q, 8) else null
+            }
+            val mbArtistsDeferred = async {
+                if (ProviderId.MUSICBRAINZ in enabled) musicBrainz.searchArtists(q, 5) else null
+            }
+            val mbAlbumsDeferred = async {
+                if (ProviderId.MUSICBRAINZ in enabled) musicBrainz.searchAlbums(q, 6) else null
+            }
+            val iaDeferred = async {
+                if (ProviderId.INTERNET_ARCHIVE in enabled) internetArchive.searchTracks(q, 4) else null
+            }
+
+            val audRes = audiusTracksDeferred.await()?.onFailure { errors.add("Audius: ${it.message}") }?.getOrNull().orEmpty()
+            val audArtists = audiusArtistsDeferred.await()?.getOrNull().orEmpty()
+            val itunesRes = iTunesDeferred.await()?.onFailure { errors.add("iTunes: ${it.message}") }?.getOrNull().orEmpty()
+            val itunesAlbums = iTunesAlbumsDeferred.await()?.getOrNull().orEmpty()
+            val mbArtists = mbArtistsDeferred.await()?.getOrNull().orEmpty()
+            val mbAlbums = mbAlbumsDeferred.await()?.getOrNull().orEmpty()
+            val iaRes = iaDeferred.await()?.onFailure { errors.add("Internet Archive: ${it.message}") }?.getOrNull().orEmpty()
+
+            emit(
+                current.copy(
+                    audiusTracks = audRes,
+                    iTunesPreviews = itunesRes,
+                    internetArchiveTracks = iaRes,
+                    artists = (audArtists + mbArtists).distinctBy { it.id },
+                    albums = (itunesAlbums + mbAlbums).distinctBy { it.id },
+                    errors = errors.toList(),
+                ),
+            )
+        }
     }
 
     suspend fun loadMoreYouTubeSearch(query: String, pageToken: String): Result<YouTubeSearchPage> {
-        val apiKey = effectiveYouTubeApiKey()
         val oauth = authManager.ensureValidYouTubeAccessToken()
-        if (!oauth.isNullOrBlank() || !apiKey.isNullOrBlank()) {
+        if (!oauth.isNullOrBlank()) {
             return youTubeDataApi.searchVideosPage(
                 query = query,
                 oauthAccessToken = oauth,
-                apiKey = apiKey,
+                apiKey = null,
                 maxResults = 15,
                 pageToken = pageToken,
             )
@@ -605,16 +759,21 @@ class WaveChordRepository(
     }
 
     suspend fun resolveVideoDetail(videoId: String): Result<VideoDetailModel> {
-        val apiKey = effectiveYouTubeApiKey()
         val oauth = authManager.ensureValidYouTubeAccessToken()
-        if (!oauth.isNullOrBlank() || !apiKey.isNullOrBlank()) {
-            val apiRes = youTubeDataApi.fetchVideoDetails(videoId, oauth, apiKey)
+        if (!oauth.isNullOrBlank()) {
+            val apiRes = youTubeDataApi.fetchVideoDetails(videoId, oauth, apiKey = null)
             if (apiRes.isSuccess) return apiRes
         }
-        backendClient?.fetchVideoDetail(videoId, oauth)?.let { backendRes ->
+        // Prefer fast direct oEmbed if backend key isn't known to be configured; try backend if configured
+        val useBackendFirst = isBackendYouTubeApiConfigured(forceCheck = false)
+        if (useBackendFirst && backendClient != null) {
+            val backendRes = backendClient.fetchVideoDetail(videoId, oauth)
             if (backendRes.isSuccess) return backendRes
         }
-        return youTubeOEmbed.fetchVideoOEmbed(videoId)
+        val directOEmbed = youTubeOEmbed.fetchVideoOEmbed(videoId)
+        if (directOEmbed.isSuccess) return directOEmbed
+        return backendClient?.fetchVideoDetail(videoId, oauth)
+            ?: Result.failure(IllegalStateException("Unable to load video details"))
     }
 
     suspend fun resolveChannelDetail(channelId: String): Result<ChannelDetailModel> = coroutineScope {
@@ -625,13 +784,14 @@ class WaveChordRepository(
             youtubeId = channelId,
         )
         val rssDeferred = async { youTubeRss.fetchFeed(feed) }
-        val apiKey = effectiveYouTubeApiKey()
         val oauth = authManager.ensureValidYouTubeAccessToken()
         val apiDeferred = async {
-            if (!oauth.isNullOrBlank() || !apiKey.isNullOrBlank()) {
-                youTubeDataApi.fetchChannelDetails(channelId, oauth, apiKey)
-            } else {
+            if (!oauth.isNullOrBlank()) {
+                youTubeDataApi.fetchChannelDetails(channelId, oauth, apiKey = null)
+            } else if (isBackendYouTubeApiConfigured(forceCheck = false)) {
                 backendClient?.fetchChannelDetail(channelId, oauth)
+            } else {
+                null
             }
         }
 
@@ -968,5 +1128,6 @@ class WaveChordRepository(
     companion object {
         private const val TTL_SHORT_MS = 15 * 60_000L
         private const val TTL_LONG_MS = 60 * 60_000L
+        private const val CACHE_KEY_SEARCH_HISTORY = "local:search_history"
     }
 }

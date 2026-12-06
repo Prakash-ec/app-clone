@@ -4,7 +4,9 @@ import com.wavechord.core.model.AuthTier
 import com.wavechord.core.model.ChannelDetailModel
 import com.wavechord.core.model.MediaSourceKind
 import com.wavechord.core.model.MediaTrack
+import com.wavechord.core.model.RssAtomParser
 import com.wavechord.core.model.VideoDetailModel
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -14,6 +16,13 @@ import org.json.JSONObject
 
 data class BackendCapabilities(
     val youtubeSearchConfigured: Boolean = false,
+)
+
+data class BackendHealthSnapshot(
+    val online: Boolean,
+    val youtubeSearchConfigured: Boolean = false,
+    val latencyMs: Long = 0L,
+    val message: String = "",
 )
 
 data class BackendAuthStatus(
@@ -29,15 +38,50 @@ sealed interface BackendSearchOutcome {
 }
 
 class WaveChordBackendClient(
-    private val httpClient: OkHttpClient,
+    httpClient: OkHttpClient,
     private val baseUrl: String = DEFAULT_BACKEND_URL,
 ) {
     private val trimmedBase = baseUrl.trimEnd('/')
+    // Dedicated timeout tolerant of Render free-tier cold start without blocking direct RSS calls
+    private val backendClient: OkHttpClient = httpClient.newBuilder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .build()
+
+    suspend fun pingHealth(): BackendHealthSnapshot = withContext(Dispatchers.IO) {
+        val startMs = System.currentTimeMillis()
+        try {
+            val req = Request.Builder().url("$trimmedBase/health").build()
+            executeWithRetry(backendClient, req, maxAttempts = 2) { resp ->
+                val latency = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+                if (!resp.isSuccessful) {
+                    return@executeWithRetry BackendHealthSnapshot(
+                        online = false,
+                        latencyMs = latency,
+                        message = "Backend returned HTTP ${resp.code}",
+                    )
+                }
+                val obj = JSONObject(resp.body?.string().orEmpty())
+                BackendHealthSnapshot(
+                    online = obj.optString("status") == "ok",
+                    youtubeSearchConfigured = obj.optBoolean("youtubeSearchConfigured", false),
+                    latencyMs = latency,
+                    message = "Connected (${latency} ms)",
+                )
+            }
+        } catch (err: Exception) {
+            BackendHealthSnapshot(
+                online = false,
+                latencyMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L),
+                message = err.message ?: "Unable to reach backend",
+            )
+        }
+    }
 
     suspend fun fetchCapabilities(): Result<BackendCapabilities> = withContext(Dispatchers.IO) {
         runCatching {
             val req = Request.Builder().url("$trimmedBase/api/capabilities").build()
-            httpClient.newCall(req).execute().use { resp ->
+            executeWithRetry(backendClient, req, maxAttempts = 2) { resp ->
                 check(resp.isSuccessful) { "Backend capabilities HTTP ${resp.code}" }
                 val obj = JSONObject(resp.body?.string().orEmpty())
                 BackendCapabilities(
@@ -54,7 +98,7 @@ class WaveChordBackendClient(
                 if (!oauthAccessToken.isNullOrBlank()) {
                     builder.header("Authorization", "Bearer $oauthAccessToken")
                 }
-                httpClient.newCall(builder.build()).execute().use { resp ->
+                backendClient.newCall(builder.build()).execute().use { resp ->
                     if (resp.code == 401) {
                         return@runCatching BackendAuthStatus(
                             authenticated = false,
@@ -85,19 +129,19 @@ class WaveChordBackendClient(
             if (!oauthAccessToken.isNullOrBlank()) {
                 builder.header("Authorization", "Bearer $oauthAccessToken")
             }
-            httpClient.newCall(builder.build()).execute().use { resp ->
+            executeWithRetry(backendClient, builder.build(), maxAttempts = 2) { resp ->
                 val body = resp.body?.string().orEmpty()
                 if (resp.code == 501) {
                     val msg = runCatching { JSONObject(body).optString("error") }.getOrNull()
                         ?.takeIf { it.isNotBlank() }
                         ?: "Server YOUTUBE_DATA_API_KEY is not configured."
-                    return@withContext BackendSearchOutcome.NotConfigured(msg)
+                    return@executeWithRetry BackendSearchOutcome.NotConfigured(msg)
                 }
                 if (!resp.isSuccessful) {
                     val msg = runCatching { JSONObject(body).optString("error") }.getOrNull()
                         ?.takeIf { it.isNotBlank() }
                         ?: "Backend YouTube search failed (HTTP ${resp.code})"
-                    return@withContext BackendSearchOutcome.Failure(msg)
+                    return@executeWithRetry BackendSearchOutcome.Failure(msg)
                 }
                 val obj = JSONObject(body)
                 val items = obj.optJSONArray("items") ?: JSONArray()
@@ -127,7 +171,7 @@ class WaveChordBackendClient(
             if (!oauthAccessToken.isNullOrBlank()) {
                 builder.header("Authorization", "Bearer $oauthAccessToken")
             }
-            httpClient.newCall(builder.build()).execute().use { resp ->
+            backendClient.newCall(builder.build()).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
                 if (resp.code == 501 || resp.code == 404) {
                     return@withContext BackendSearchOutcome.NotConfigured("Trending endpoint requires backend API key or OAuth.")
@@ -155,7 +199,7 @@ class WaveChordBackendClient(
             if (!oauthAccessToken.isNullOrBlank()) {
                 builder.header("Authorization", "Bearer $oauthAccessToken")
             }
-            httpClient.newCall(builder.build()).execute().use { resp ->
+            backendClient.newCall(builder.build()).execute().use { resp ->
                 check(resp.isSuccessful) { "Backend video detail HTTP ${resp.code}" }
                 val obj = JSONObject(resp.body?.string().orEmpty())
                 val tier = when (obj.optString("authTier")) {
@@ -165,11 +209,11 @@ class WaveChordBackendClient(
                 }
                 VideoDetailModel(
                     videoId = obj.optString("videoId", videoId),
-                    title = obj.optString("title", "YouTube Video"),
+                    title = RssAtomParser.decodeHtmlEntities(obj.optString("title", "YouTube Video")),
                     channelId = obj.optString("channelId").takeIf { it.isNotBlank() },
-                    channelTitle = obj.optString("channelTitle", "YouTube Creator"),
+                    channelTitle = RssAtomParser.decodeHtmlEntities(obj.optString("channelTitle", "YouTube Creator")),
                     channelUrl = obj.optString("channelUrl").takeIf { it.isNotBlank() },
-                    description = obj.optString("description", ""),
+                    description = RssAtomParser.decodeHtmlEntities(obj.optString("description", "")),
                     thumbnailUrl = obj.optString("thumbnailUrl").takeIf { it.isNotBlank() }
                         ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
                     publishedAt = obj.optString("publishedAt").takeIf { it.isNotBlank() },
@@ -193,7 +237,7 @@ class WaveChordBackendClient(
             if (!oauthAccessToken.isNullOrBlank()) {
                 builder.header("Authorization", "Bearer $oauthAccessToken")
             }
-            httpClient.newCall(builder.build()).execute().use { resp ->
+            backendClient.newCall(builder.build()).execute().use { resp ->
                 check(resp.isSuccessful) { "Backend channel detail HTTP ${resp.code}" }
                 val obj = JSONObject(resp.body?.string().orEmpty())
                 val tier = when (obj.optString("authTier")) {
@@ -209,14 +253,14 @@ class WaveChordBackendClient(
                         add(
                             MediaTrack(
                                 id = "yt:$vid",
-                                title = v.optString("title", "YouTube Video"),
-                                artist = v.optString("channelTitle", obj.optString("title", "YouTube")),
+                                title = RssAtomParser.decodeHtmlEntities(v.optString("title", "YouTube Video")),
+                                artist = RssAtomParser.decodeHtmlEntities(v.optString("channelTitle", obj.optString("title", "YouTube"))),
                                 artworkUrl = v.optString("thumbnailUrl").takeIf { it.isNotBlank() }
                                     ?: "https://i.ytimg.com/vi/$vid/hqdefault.jpg",
                                 sourceKind = MediaSourceKind.YOUTUBE_VIDEO,
                                 youtubeVideoId = vid,
                                 channelId = channelId,
-                                channelTitle = v.optString("channelTitle").takeIf { it.isNotBlank() },
+                                channelTitle = RssAtomParser.decodeHtmlEntities(v.optString("channelTitle")).takeIf { it.isNotBlank() },
                                 publishedAt = v.optString("publishedAt").takeIf { it.isNotBlank() },
                                 viewCount = v.optLong("viewCount", -1L).takeIf { it >= 0L },
                                 licenseLabel = "YouTube Standard Embed",
@@ -226,9 +270,9 @@ class WaveChordBackendClient(
                 }
                 ChannelDetailModel(
                     channelId = obj.optString("channelId", channelId),
-                    title = obj.optString("title", channelId),
+                    title = RssAtomParser.decodeHtmlEntities(obj.optString("title", channelId)),
                     handle = obj.optString("handle").takeIf { it.isNotBlank() },
-                    description = obj.optString("description", ""),
+                    description = RssAtomParser.decodeHtmlEntities(obj.optString("description", "")),
                     thumbnailUrl = obj.optString("thumbnailUrl").takeIf { it.isNotBlank() },
                     subscriberCount = obj.optLong("subscriberCount", -1L).takeIf { it >= 0L },
                     videoCount = obj.optLong("videoCount", -1L).takeIf { it >= 0L },
@@ -252,20 +296,21 @@ class WaveChordBackendClient(
             val thumb = thumbs?.optJSONObject("high")?.optString("url")?.takeIf { it.isNotBlank() }
                 ?: thumbs?.optJSONObject("medium")?.optString("url")?.takeIf { it.isNotBlank() }
                 ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+            val channelTitle = RssAtomParser.decodeHtmlEntities(snippet.optString("channelTitle", "YouTube"))
             add(
                 MediaTrack(
                     id = "yt:$videoId",
-                    title = snippet.optString("title", "Video"),
-                    artist = snippet.optString("channelTitle", "YouTube"),
+                    title = RssAtomParser.decodeHtmlEntities(snippet.optString("title", "Video")),
+                    artist = channelTitle,
                     durationMs = YouTubeDataApiProvider.parseIso8601DurationMs(details?.optString("duration")) ?: 0L,
                     artworkUrl = thumb,
                     sourceKind = MediaSourceKind.YOUTUBE_VIDEO,
                     youtubeVideoId = videoId,
                     channelId = snippet.optString("channelId").takeIf { it.isNotBlank() },
-                    channelTitle = snippet.optString("channelTitle").takeIf { it.isNotBlank() },
+                    channelTitle = channelTitle,
                     publishedAt = snippet.optString("publishedAt").takeIf { it.isNotBlank() },
                     viewCount = stats?.optString("viewCount")?.toLongOrNull(),
-                    description = snippet.optString("description").takeIf { it.isNotBlank() },
+                    description = RssAtomParser.decodeHtmlEntities(snippet.optString("description")).takeIf { it.isNotBlank() },
                     licenseLabel = "YouTube Data API v3",
                 ),
             )

@@ -5,6 +5,7 @@ import path from 'node:path';
 
 const VIDEO_ID_REGEX = /^[A-Za-z0-9_-]{11}$/;
 const CHANNEL_ID_REGEX = /^UC[A-Za-z0-9_-]{20,}$/;
+const PLAYLIST_ID_REGEX = /^(PL|UU|UULF|UUSH|OLAK5uy_|RD|LL)[A-Za-z0-9_-]{8,}$/;
 const YOUTUBE_READONLY_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
 
 /**
@@ -50,6 +51,10 @@ class TtlCache {
     }
     this.map.set(key, { value, expiresAt: Date.now() + this.ttlMs });
   }
+
+  get size() {
+    return this.map.size;
+  }
 }
 
 function extractBearerToken(req) {
@@ -58,6 +63,23 @@ function extractBearerToken(req) {
   const match = /^Bearer\s+([A-Za-z0-9._~+/=-]+)$/i.exec(raw.trim());
   if (!match) return { token: null, malformed: true };
   return { token: match[1], malformed: false };
+}
+
+function decodeXml(str) {
+  return String(str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+      const cp = Number.parseInt(hex, 16);
+      return Number.isFinite(cp) ? String.fromCodePoint(cp) : _;
+    })
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const cp = Number.parseInt(dec, 10);
+      return Number.isFinite(cp) ? String.fromCodePoint(cp) : _;
+    });
 }
 
 function parseRssBasic(xml) {
@@ -87,15 +109,6 @@ function parseRssBasic(xml) {
   return { feedTitle, entries };
 }
 
-function decodeXml(str) {
-  return str
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
-}
-
 function bestThumbnail(thumbnails, videoId) {
   return (
     thumbnails?.maxres?.url ||
@@ -106,11 +119,21 @@ function bestThumbnail(thumbnails, videoId) {
   );
 }
 
+async function parseJsonSafe(resp) {
+  const text = await resp.text();
+  try {
+    return { ok: true, data: JSON.parse(text) };
+  } catch {
+    return { ok: false, rawPreview: text.slice(0, 120) };
+  }
+}
+
 export function createAppServer({
   fetchImpl = globalThis.fetch,
   env = process.env,
 } = {}) {
   const ttlMs = (Number(env.CACHE_TTL_SECONDS) || 600) * 1000;
+  const upstreamTimeoutMs = Math.max(Number(env.UPSTREAM_TIMEOUT_MS) || 8500, 1000);
   const cache = new TtlCache(ttlMs);
   const defaultRegion = env.YOUTUBE_REGION_CODE?.trim() || 'US';
 
@@ -125,6 +148,19 @@ export function createAppServer({
     res.end(body);
   };
 
+  const fetchWithTimeout = async (url, init = {}) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Error('Upstream timeout')), upstreamTimeoutMs);
+    try {
+      return await fetchImpl(url, {
+        ...init,
+        signal: init.signal || controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   const fetchYouTubeApi = async (apiPath, params, { bearerToken, apiKey }) => {
     const qs = new URLSearchParams(params);
     if (!bearerToken && apiKey) {
@@ -134,9 +170,35 @@ export function createAppServer({
     if (bearerToken) {
       headers.Authorization = `Bearer ${bearerToken}`;
     }
-    const upstream = await fetchImpl(`https://www.googleapis.com/youtube/v3/${apiPath}?${qs.toString()}`, { headers });
-    const payload = await upstream.json();
-    return { ok: upstream.ok, status: upstream.status, payload };
+    let upstream;
+    try {
+      upstream = await fetchWithTimeout(`https://www.googleapis.com/youtube/v3/${apiPath}?${qs.toString()}`, { headers });
+    } catch (err) {
+      return {
+        ok: false,
+        status: 504,
+        payload: { error: 'Upstream YouTube API request timed out.', detail: err?.name || 'TimeoutError' },
+      };
+    }
+    const parsed = await parseJsonSafe(upstream);
+    if (!parsed.ok) {
+      return {
+        ok: false,
+        status: 502,
+        payload: { error: `Upstream YouTube API returned malformed JSON (HTTP ${upstream.status}).` },
+      };
+    }
+    if (!upstream.ok) {
+      const apiErr = parsed.data?.error;
+      const reason = apiErr?.errors?.[0]?.reason || null;
+      const message = apiErr?.message || `YouTube API error (HTTP ${upstream.status})`;
+      return {
+        ok: false,
+        status: upstream.status,
+        payload: { error: message, reason, status: upstream.status },
+      };
+    }
+    return { ok: true, status: upstream.status, payload: parsed.data };
   };
 
   return http.createServer(async (req, res) => {
@@ -171,6 +233,9 @@ export function createAppServer({
           service: 'wavechord-backend',
           status: 'ok',
           youtubeSearchConfigured: Boolean(serverApiKey),
+          regionCode: defaultRegion,
+          cacheEntries: cache.size,
+          uptimeSeconds: Math.floor(process.uptime()),
           complianceMode: 'official-public-interfaces-only',
         });
         return;
@@ -221,7 +286,7 @@ export function createAppServer({
           });
           return;
         }
-        const tokenInfoResp = await fetchImpl(
+        const tokenInfoResp = await fetchWithTimeout(
           `https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${encodeURIComponent(bearerToken)}`,
           { headers: { 'User-Agent': 'WaveChordBackend/1.0' } },
         );
@@ -234,7 +299,12 @@ export function createAppServer({
           });
           return;
         }
-        const info = await tokenInfoResp.json();
+        const parsed = await parseJsonSafe(tokenInfoResp);
+        if (!parsed.ok) {
+          sendJson(res, 502, { error: 'Google tokeninfo returned malformed response.' });
+          return;
+        }
+        const info = parsed.data;
         const scopeList = String(info.scope || '')
           .split(/\s+/)
           .filter(Boolean);
@@ -257,6 +327,14 @@ export function createAppServer({
           sendJson(res, 400, { error: 'Provide channelId or playlistId query parameter.' });
           return;
         }
+        if (channelId && !CHANNEL_ID_REGEX.test(channelId)) {
+          sendJson(res, 400, { error: 'Invalid YouTube channelId format.' });
+          return;
+        }
+        if (playlistId && !PLAYLIST_ID_REGEX.test(playlistId)) {
+          sendJson(res, 400, { error: 'Invalid YouTube playlistId format.' });
+          return;
+        }
         const qs = channelId
           ? `channel_id=${encodeURIComponent(channelId)}`
           : `playlist_id=${encodeURIComponent(playlistId)}`;
@@ -270,7 +348,7 @@ export function createAppServer({
           res.end(cached);
           return;
         }
-        const upstream = await fetchImpl(`https://www.youtube.com/feeds/videos.xml?${qs}`, {
+        const upstream = await fetchWithTimeout(`https://www.youtube.com/feeds/videos.xml?${qs}`, {
           headers: { 'User-Agent': 'WaveChordBackend/1.0' },
         });
         if (!upstream.ok) {
@@ -300,7 +378,7 @@ export function createAppServer({
           return;
         }
         const target = `https://www.youtube.com/watch?v=${videoId}`;
-        const upstream = await fetchImpl(
+        const upstream = await fetchWithTimeout(
           `https://www.youtube.com/oembed?url=${encodeURIComponent(target)}&format=json`,
           { headers: { 'User-Agent': 'WaveChordBackend/1.0' } },
         );
@@ -308,9 +386,13 @@ export function createAppServer({
           sendJson(res, upstream.status, { error: `YouTube oEmbed returned HTTP ${upstream.status}` });
           return;
         }
-        const data = await upstream.json();
-        cache.set(cacheKey, data);
-        sendJson(res, 200, data, { 'X-Cache': 'MISS' });
+        const parsed = await parseJsonSafe(upstream);
+        if (!parsed.ok) {
+          sendJson(res, 502, { error: 'YouTube oEmbed returned malformed JSON.' });
+          return;
+        }
+        cache.set(cacheKey, parsed.data);
+        sendJson(res, 200, parsed.data, { 'X-Cache': 'MISS' });
         return;
       }
 
@@ -481,7 +563,7 @@ export function createAppServer({
         }
 
         const target = `https://www.youtube.com/watch?v=${videoId}`;
-        const oembedResp = await fetchImpl(
+        const oembedResp = await fetchWithTimeout(
           `https://www.youtube.com/oembed?url=${encodeURIComponent(target)}&format=json`,
           { headers: { 'User-Agent': 'WaveChordBackend/1.0' } },
         );
@@ -489,7 +571,12 @@ export function createAppServer({
           sendJson(res, oembedResp.status, { error: `Video metadata unavailable (HTTP ${oembedResp.status})` });
           return;
         }
-        const oembed = await oembedResp.json();
+        const parsedOembed = await parseJsonSafe(oembedResp);
+        if (!parsedOembed.ok) {
+          sendJson(res, 502, { error: 'YouTube oEmbed returned malformed JSON.' });
+          return;
+        }
+        const oembed = parsedOembed.data;
         const fallback = {
           videoId,
           title: oembed.title || 'YouTube Video',
@@ -525,7 +612,7 @@ export function createAppServer({
 
         let rssParsed = null;
         try {
-          const rssResp = await fetchImpl(
+          const rssResp = await fetchWithTimeout(
             `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`,
             { headers: { 'User-Agent': 'WaveChordBackend/1.0' } },
           );
@@ -591,16 +678,20 @@ export function createAppServer({
           sendJson(res, 200, cached, { 'X-Cache': 'HIT' });
           return;
         }
-        const upstream = await fetchImpl(`https://api.audius.co/v1/tracks/trending?limit=${limit}`, {
+        const upstream = await fetchWithTimeout(`https://api.audius.co/v1/tracks/trending?limit=${limit}`, {
           headers: { 'User-Agent': 'WaveChordBackend/1.0' },
         });
-        const payload = await upstream.json();
-        if (!upstream.ok) {
-          sendJson(res, upstream.status, payload);
+        const parsed = await parseJsonSafe(upstream);
+        if (!parsed.ok) {
+          sendJson(res, 502, { error: 'Audius API returned malformed JSON.' });
           return;
         }
-        cache.set(cacheKey, payload);
-        sendJson(res, 200, payload, { 'X-Cache': 'MISS' });
+        if (!upstream.ok) {
+          sendJson(res, upstream.status, parsed.data);
+          return;
+        }
+        cache.set(cacheKey, parsed.data);
+        sendJson(res, 200, parsed.data, { 'X-Cache': 'MISS' });
         return;
       }
 
@@ -616,21 +707,29 @@ export function createAppServer({
           sendJson(res, 200, cached, { 'X-Cache': 'HIT' });
           return;
         }
-        const upstream = await fetchImpl(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`, {
+        const upstream = await fetchWithTimeout(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`, {
           headers: { 'User-Agent': 'WaveChordBackend/1.0 (https://github.com/Prakash-ec/app-clone)' },
         });
-        const payload = await upstream.json();
-        if (!upstream.ok) {
-          sendJson(res, upstream.status, payload);
+        const parsed = await parseJsonSafe(upstream);
+        if (!parsed.ok) {
+          sendJson(res, 502, { error: 'LRCLIB returned malformed JSON.' });
           return;
         }
-        cache.set(cacheKey, payload);
-        sendJson(res, 200, payload, { 'X-Cache': 'MISS' });
+        if (!upstream.ok) {
+          sendJson(res, upstream.status, parsed.data);
+          return;
+        }
+        cache.set(cacheKey, parsed.data);
+        sendJson(res, 200, parsed.data, { 'X-Cache': 'MISS' });
         return;
       }
 
       sendJson(res, 404, { error: 'Not found' });
     } catch (err) {
+      if (err?.name === 'AbortError' || err?.message === 'Upstream timeout') {
+        sendJson(res, 504, { error: 'Upstream request timed out.' });
+        return;
+      }
       sendJson(res, 500, { error: err?.message || 'Internal server error' });
     }
   });

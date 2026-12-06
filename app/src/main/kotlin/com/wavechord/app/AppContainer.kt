@@ -29,11 +29,11 @@ class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    val httpClient = WaveChordHttp.createClient()
+    val httpClient = WaveChordHttp.createClient(appContext)
     val networkMonitor = NetworkMonitor(appContext)
     val database = WaveChordDatabase.buildPersistent(appContext)
 
-    val sessionStore = EncryptedSessionStore(appContext)
+    val sessionStore = EncryptedSessionStore(appContext, deferLoad = true)
     val authManager = GoogleAuthManager(
         context = appContext,
         sessionStore = sessionStore,
@@ -73,14 +73,13 @@ class AppContainer(context: Context) {
         lrcLib = lrcLibProvider,
         localMediaScanner = localMediaScanner,
         downloadManager = downloadManager,
-        buildYouTubeApiKey = BuildConfig.YOUTUBE_DATA_API_KEY,
     )
 
     fun onAppCreated() {
-        networkMonitor.start()
-        sessionStore.recoverPendingTransitionOnStartup()
         scope.launch {
-            repository.seedDefaultFeedsIfEmpty()
+            networkMonitor.start()
+            sessionStore.ensureLoadedFromDisk()
+            sessionStore.recoverPendingTransitionOnStartup()
         }
     }
 }

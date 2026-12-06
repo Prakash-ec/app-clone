@@ -122,6 +122,8 @@ fun WaveChordApp(
     val statusMessage by viewModel.statusMessage.collectAsState()
     val authBanner by viewModel.authBanner.collectAsState()
     val isAuthLoading by viewModel.isAuthLoading.collectAsState()
+    val connectionDiagnostics by viewModel.connectionDiagnostics.collectAsState()
+    val isTestingConnection by viewModel.isTestingConnection.collectAsState()
 
     var showNowPlaying by remember { mutableStateOf(false) }
     var showAuthSheet by remember { mutableStateOf(false) }
@@ -315,6 +317,7 @@ fun WaveChordApp(
                             favoriteIds = favoriteIds,
                             onQueryChange = { viewModel.updateSearchQuery(it) },
                             onSubmitSearch = { viewModel.submitSearch(it) },
+                            onClearHistory = { viewModel.clearSearchHistory() },
                             onLoadMore = { viewModel.loadMoreSearchResults() },
                             onOpenSettingsForAuth = { navigateToTab(TopTab.ACCOUNT) },
                             onOpenVideo = navigateToVideo,
@@ -391,17 +394,24 @@ fun WaveChordApp(
                             onDismissBanner = { viewModel.clearAuthBanner() },
                             onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                             contentPadding = innerPadding,
+                            isGoogleSignInConfigured = viewModel.authManager.isGoogleSignInConfigured(),
+                            isYouTubeOAuthConfigured = viewModel.authManager.isYouTubeOAuthConfigured(),
                         )
                     }
 
                     composable(ROUTE_SETTINGS) {
+                        LaunchedEffect(Unit) {
+                            if (connectionDiagnostics == null && !isTestingConnection) {
+                                viewModel.runConnectionTest()
+                            }
+                        }
                         SettingsScreen(
                             settings = settings,
                             authVault = authVault,
                             vaultDiagnostics = viewModel.vaultDiagnostics,
                             cacheUsageBytes = musicState.cacheUsageBytes,
                             onOpenAuthSheet = { showAuthSheet = true },
-                            onSaveCredentials = { k, c -> viewModel.saveCustomCredentials(k, c) },
+                            onSaveCustomOAuthClientId = { c -> viewModel.saveCustomOAuthClientId(c) },
                             onToggleProvider = { id, en -> viewModel.toggleProvider(id, en) },
                             onCrossfadeChanged = { viewModel.setCrossfadeSeconds(it) },
                             onOpenEqualizer = { showNowPlaying = true },
@@ -410,6 +420,11 @@ fun WaveChordApp(
                             onFilterNonMusicChanged = { viewModel.setFilterNonMusic(it) },
                             onDynamicPaletteChanged = { viewModel.setDynamicPalette(it) },
                             contentPadding = innerPadding,
+                            isGoogleSignInConfigured = viewModel.authManager.isGoogleSignInConfigured(),
+                            isYouTubeOAuthConfigured = viewModel.authManager.isYouTubeOAuthConfigured(),
+                            connectionDiagnostics = connectionDiagnostics,
+                            isTestingConnection = isTestingConnection,
+                            onTestConnection = { viewModel.runConnectionTest() },
                         )
                     }
 

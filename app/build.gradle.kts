@@ -33,13 +33,13 @@ android {
 
         buildConfigField("String", "GOOGLE_SERVER_CLIENT_ID", "\"${propOrEnv("GOOGLE_SERVER_CLIENT_ID")}\"")
         buildConfigField("String", "GOOGLE_OAUTH_ANDROID_CLIENT_ID", "\"${propOrEnv("GOOGLE_OAUTH_ANDROID_CLIENT_ID")}\"")
-        buildConfigField("String", "YOUTUBE_DATA_API_KEY", "\"${propOrEnv("YOUTUBE_DATA_API_KEY")}\"")
         buildConfigField("String", "BACKEND_BASE_URL", "\"https://wavechord-backend.onrender.com\"")
     }
 
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            manifestPlaceholders["appAuthRedirectScheme"] = "com.wavechord.app.debug"
             resValue("string", "app_name", "WaveChord Dev")
         }
         release {

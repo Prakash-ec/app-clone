@@ -89,10 +89,12 @@ object RssAtomParser {
                 val entry = entryNodes.item(i) as? Element ?: continue
                 val videoId = entry.directChildTextNS(YT_NS, "videoId") ?: continue
                 val channelId = entry.directChildTextNS(YT_NS, "channelId") ?: feedChannelId
-                val title = entry.directChildText("title") ?: "Untitled Video"
-                val author = entry.directChildElement("author")?.directChildText("name")
-                    ?: feedAuthor
-                    ?: feedTitle
+                val title = decodeHtmlEntities(entry.directChildText("title") ?: "Untitled Video")
+                val author = decodeHtmlEntities(
+                    entry.directChildElement("author")?.directChildText("name")
+                        ?: feedAuthor
+                        ?: feedTitle,
+                )
                 val published = entry.directChildText("published")
 
                 val mediaGroup = entry.directChildElementNS(MEDIA_NS, "group")
@@ -100,7 +102,7 @@ object RssAtomParser {
                     ?.getAttribute("url")
                     ?.takeIf { it.isNotBlank() }
                     ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
-                val description = mediaGroup?.directChildTextNS(MEDIA_NS, "description")
+                val description = mediaGroup?.directChildTextNS(MEDIA_NS, "description")?.let(::decodeHtmlEntities)
                 val views = mediaGroup?.directChildElementNS(MEDIA_NS, "community")
                     ?.directChildElementNS(MEDIA_NS, "statistics")
                     ?.getAttribute("views")
@@ -160,4 +162,30 @@ object RssAtomParser {
 
     private fun Element.directChildTextNS(ns: String, localName: String): String? =
         directChildElementNS(ns, localName)?.textContent?.trim()
+
+    private val numericEntityRegex = Regex("""&#(x[0-9a-fA-F]+|\d+);""")
+
+    fun decodeHtmlEntities(raw: String): String {
+        if (!raw.contains('&')) return raw
+        val named = raw
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+        return numericEntityRegex.replace(named) { m ->
+            val token = m.groupValues[1]
+            val cp = if (token.startsWith("x", ignoreCase = true)) {
+                token.drop(1).toIntOrNull(16)
+            } else {
+                token.toIntOrNull(10)
+            }
+            if (cp != null && cp in 1..0x10FFFF) {
+                String(Character.toChars(cp))
+            } else {
+                m.value
+            }
+        }
+    }
 }
