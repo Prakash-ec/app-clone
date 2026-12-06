@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
 
     private var hasAudioPermission by mutableStateOf(false)
     private var isInPipMode by mutableStateOf(false)
+    private var isEnteringPip by mutableStateOf(false)
     private var pendingVideoId by mutableStateOf<String?>(null)
 
     private val audioPermLauncher = registerForActivityResult(
@@ -98,7 +99,7 @@ class MainActivity : ComponentActivity() {
                 viewModel = viewModel,
                 hasAudioPermission = hasAudioPermission,
                 isPipSupported = PictureInPictureHelper.isSupported(this),
-                isInPipMode = isInPipMode,
+                isInPipMode = isInPipMode || isEnteringPip,
                 pendingVideoIdFromIntent = pendingVideoId,
                 onConsumeIntentVideoId = { pendingVideoId = null },
                 onRequestAudioPermission = {
@@ -137,12 +138,18 @@ class MainActivity : ComponentActivity() {
         handleShareIntent(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        isEnteringPip = false
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (viewModel.activeEngine.value == ActiveEngineKind.YOUTUBE_VIDEO &&
             viewModel.youTubePlayerState.value.isPlaying &&
             PictureInPictureHelper.isSupported(this)
         ) {
+            isEnteringPip = true
             PictureInPictureHelper.enterPip(this, isPlaying = true)
         }
     }
@@ -153,11 +160,12 @@ class MainActivity : ComponentActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         isInPipMode = isInPictureInPictureMode
+        isEnteringPip = false
     }
 
     override fun onStop() {
         super.onStop()
-        if (!isInPipMode) {
+        if (!isInPipMode && !isInPictureInPictureMode) {
             viewModel.onAppBackgrounded()
         }
     }

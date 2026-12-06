@@ -6,14 +6,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -34,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -55,19 +58,22 @@ import com.wavechord.app.ui.screens.PlaylistDetailScreen
 import com.wavechord.app.ui.screens.PlaylistsScreen
 import com.wavechord.app.ui.screens.SearchScreen
 import com.wavechord.app.ui.screens.SettingsScreen
+import com.wavechord.app.ui.screens.ShortsScreen
 import com.wavechord.app.ui.screens.VideoPlayerScreen
 import com.wavechord.app.ui.theme.WaveChordPalette
 import com.wavechord.app.ui.theme.WaveChordTheme
 import com.wavechord.app.ui.theme.extractPaletteAccentColor
 import com.wavechord.core.model.MediaTrack
+import com.wavechord.player.youtube.PictureInPictureHelper
 import java.net.URLDecoder
 import java.net.URLEncoder
 
 enum class TopTab(val route: String, val label: String, val icon: ImageVector) {
     DISCOVER("discover", "Home", Icons.Rounded.Home),
+    SHORTS("shorts", "Shorts", Icons.Rounded.PlayCircle),
     SEARCH("search", "Search", Icons.Rounded.Search),
     LIBRARY("library", "Library", Icons.Rounded.LibraryMusic),
-    PLAYLISTS("playlists", "Playlists", Icons.Rounded.QueueMusic),
+    PLAYLISTS("playlists", "Playlists", Icons.AutoMirrored.Rounded.QueueMusic),
     ACCOUNT("account", "Account", Icons.Rounded.AccountCircle),
 }
 
@@ -124,6 +130,9 @@ fun WaveChordApp(
     val isAuthLoading by viewModel.isAuthLoading.collectAsState()
     val connectionDiagnostics by viewModel.connectionDiagnostics.collectAsState()
     val isTestingConnection by viewModel.isTestingConnection.collectAsState()
+    val shortsTopic by viewModel.shortsTopic.collectAsState()
+    val shortsVideos by viewModel.shortsVideos.collectAsState()
+    val isShortsLoading by viewModel.isShortsLoading.collectAsState()
 
     var showNowPlaying by remember { mutableStateOf(false) }
     var showAuthSheet by remember { mutableStateOf(false) }
@@ -144,11 +153,23 @@ fun WaveChordApp(
     val currentRoute = backStackEntry?.destination?.route.orEmpty()
     val isVideoRoute = currentRoute.startsWith("video/")
 
-    LaunchedEffect(pendingVideoIdFromIntent) {
-        if (!pendingVideoIdFromIntent.isNullOrBlank()) {
+    LaunchedEffect(pendingVideoIdFromIntent, backStackEntry) {
+        if (!pendingVideoIdFromIntent.isNullOrBlank() && backStackEntry != null) {
             viewModel.openYouTubeVideoById(pendingVideoIdFromIntent)
             navController.navigate("video/$pendingVideoIdFromIntent")
             onConsumeIntentVideoId()
+        }
+    }
+
+    LaunchedEffect(activeEngine, ytState.isPlaying, isVideoRoute, currentRoute) {
+        activity?.let {
+            val allowAutoPip = (isVideoRoute || currentRoute == TopTab.SHORTS.route) &&
+                activeEngine == ActiveEngineKind.YOUTUBE_VIDEO
+            PictureInPictureHelper.updateParams(
+                it,
+                isPlaying = ytState.isPlaying,
+                autoEnter = allowAutoPip && ytState.isPlaying,
+            )
         }
     }
 
@@ -215,7 +236,7 @@ fun WaveChordApp(
             bottomBar = {
                 if (!isInPipMode && !(isVideoRoute && videoDetail.isFullscreen)) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        if (!isVideoRoute) {
+                        if (!isVideoRoute && currentRoute != TopTab.SHORTS.route) {
                             FrostedMiniPlayerBar(
                                 activeEngine = activeEngine,
                                 musicTitle = musicState.currentTrack?.title,
@@ -258,7 +279,15 @@ fun WaveChordApp(
                                     selected = selected,
                                     onClick = { navigateToTab(tab) },
                                     icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label) },
+                                    label = {
+                                        Text(
+                                            text = tab.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = WaveChordPalette.InkPrimary,
                                         selectedTextColor = WaveChordPalette.InkPrimary,
@@ -303,6 +332,27 @@ fun WaveChordApp(
                             onAddToPlaylist = { playlistTargetTrack = it },
                             onEnqueueNext = { viewModel.enqueueNext(it) },
                             onDownloadTrack = { viewModel.downloadAuthorizedTrack(it) },
+                            contentPadding = innerPadding,
+                        )
+                    }
+
+                    composable(TopTab.SHORTS.route) {
+                        LaunchedEffect(Unit) {
+                            viewModel.loadShorts()
+                        }
+                        ShortsScreen(
+                            videos = shortsVideos,
+                            selectedTopic = shortsTopic,
+                            isLoading = isShortsLoading,
+                            favoriteIds = favoriteIds,
+                            isInPipMode = isInPipMode,
+                            onSelectTopic = { viewModel.loadShorts(topic = it, forceRefresh = false) },
+                            onRefresh = { viewModel.loadShorts(forceRefresh = true) },
+                            onBeforePlaybackStart = { viewModel.pauseAudioFocusForYouTube() },
+                            onOpenFullPlayer = navigateToVideo,
+                            onOpenChannel = navigateToChannel,
+                            onToggleFavorite = { viewModel.toggleFavorite(it) },
+                            onAddToPlaylist = { playlistTargetTrack = it },
                             contentPadding = innerPadding,
                         )
                     }

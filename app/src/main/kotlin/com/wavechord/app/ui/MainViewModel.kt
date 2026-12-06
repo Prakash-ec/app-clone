@@ -153,7 +153,17 @@ class MainViewModel(
     private val _isTestingConnection = MutableStateFlow(false)
     val isTestingConnection: StateFlow<Boolean> = _isTestingConnection.asStateFlow()
 
+    private val _shortsTopic = MutableStateFlow("Trending")
+    val shortsTopic: StateFlow<String> = _shortsTopic.asStateFlow()
+
+    private val _shortsVideos = MutableStateFlow<List<MediaTrack>>(emptyList())
+    val shortsVideos: StateFlow<List<MediaTrack>> = _shortsVideos.asStateFlow()
+
+    private val _isShortsLoading = MutableStateFlow(false)
+    val isShortsLoading: StateFlow<Boolean> = _isShortsLoading.asStateFlow()
+
     private var discoveryJob: Job? = null
+    private var shortsJob: Job? = null
     private var searchJob: Job? = null
     private var searchDebounceJob: Job? = null
     private var lastLyricsTrackId: String? = null
@@ -165,7 +175,8 @@ class MainViewModel(
                 sessionStore.recoverPendingTransitionOnStartup()
             }
             repo.seedDefaultFeedsIfEmpty()
-            refreshDiscovery(force = false)
+            refreshDiscovery(force = true)
+            loadShorts(forceRefresh = true)
             runConnectionTest(silent = true)
             if (container.localMediaScanner.hasAudioPermission()) {
                 repo.scanLocalMusic()
@@ -189,6 +200,21 @@ class MainViewModel(
 
     fun clearAuthBanner() {
         _authBanner.value = null
+    }
+
+    fun loadShorts(topic: String = _shortsTopic.value, forceRefresh: Boolean = false) {
+        val target = topic.trim().ifBlank { "Trending" }
+        val previous = _shortsTopic.value
+        if (!forceRefresh && _shortsVideos.value.isNotEmpty() && target == previous) {
+            return
+        }
+        _shortsTopic.value = target
+        shortsJob?.cancel()
+        shortsJob = viewModelScope.launch {
+            _isShortsLoading.value = true
+            _shortsVideos.value = repo.loadShortsFeed(target, forceRefresh = forceRefresh)
+            _isShortsLoading.value = false
+        }
     }
 
     fun selectCategory(category: FeedCategory) {
@@ -646,6 +672,8 @@ class MainViewModel(
             when (val res = authManager.signInWithCredentialManager(activity)) {
                 is AuthResult.Success -> {
                     _authBanner.value = "Signed in as ${res.session.displayName} (${res.session.email})"
+                    refreshDiscovery(force = true)
+                    loadShorts(forceRefresh = true)
                 }
                 is AuthResult.NeedsConfiguration -> _authBanner.value = res.message
                 is AuthResult.Cancelled -> _authBanner.value = "Google Sign-In cancelled."
@@ -661,6 +689,8 @@ class MainViewModel(
             when (val res = authManager.handleOAuthActivityResult(data)) {
                 is AuthResult.Success -> {
                     _authBanner.value = "YouTube OAuth connected for ${res.session.email}"
+                    refreshDiscovery(force = true)
+                    loadShorts(forceRefresh = true)
                 }
                 is AuthResult.NeedsConfiguration -> _authBanner.value = res.message
                 is AuthResult.Cancelled -> _authBanner.value = "YouTube OAuth cancelled."
@@ -690,6 +720,8 @@ class MainViewModel(
     fun switchAccount(sessionId: String) {
         if (authManager.switchAccount(sessionId)) {
             _authBanner.value = "Switched active account safely."
+            refreshDiscovery(force = true)
+            loadShorts(forceRefresh = true)
         }
     }
 
@@ -697,6 +729,8 @@ class MainViewModel(
         viewModelScope.launch {
             authManager.logoutAccount(sessionId)
             _authBanner.value = "Account signed out and tokens cleared."
+            refreshDiscovery(force = true)
+            loadShorts(forceRefresh = true)
         }
     }
 
@@ -704,6 +738,8 @@ class MainViewModel(
         viewModelScope.launch {
             authManager.logoutAll()
             _authBanner.value = "All accounts signed out."
+            refreshDiscovery(force = true)
+            loadShorts(forceRefresh = true)
         }
     }
 

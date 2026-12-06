@@ -56,13 +56,11 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.wavechord.app.data.DiscoverySnapshot
 import com.wavechord.app.data.FeedCategory
-import com.wavechord.app.ui.components.AuthTierPill
 import com.wavechord.app.ui.components.TrackRowItem
 import com.wavechord.app.ui.components.VideoSkeletonCard
 import com.wavechord.app.ui.components.YouTubeVideoFeedCard
 import com.wavechord.app.ui.theme.WaveChordPalette
 import com.wavechord.core.model.AccountSession
-import com.wavechord.core.model.AuthTier
 import com.wavechord.core.model.MediaTrack
 import com.wavechord.core.model.ParsedYouTubeTarget
 import com.wavechord.core.model.YouTubeUrlParser
@@ -204,26 +202,18 @@ fun DiscoverScreen(
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null,
-                                tint = WaveChordPalette.InkMuted,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = "Search WaveChord or paste YouTube link",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = WaveChordPalette.InkMuted,
-                            )
-                        }
-                        AuthTierPill(
-                            if (discovery.backendApiReady) AuthTier.PROVIDER_API_KEY_OPTIONAL else AuthTier.NO_KEY,
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = WaveChordPalette.InkMuted,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = "Search or paste YouTube link",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = WaveChordPalette.InkMuted,
                         )
                     }
                 }
@@ -260,7 +250,7 @@ fun DiscoverScreen(
                         border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
                     ) {
                         Text(
-                            text = "Offline mode — showing cached feeds and local library.",
+                            text = "Offline • Showing cached feeds",
                             style = MaterialTheme.typography.labelMedium,
                             color = WaveChordPalette.StudioAmber,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -336,18 +326,11 @@ fun DiscoverScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column {
-                            Text(
-                                text = "Trending Open Music",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = WaveChordPalette.InkPrimary,
-                            )
-                            Text(
-                                text = "Audius API • Background Media3 playback",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = WaveChordPalette.InkMuted,
-                            )
-                        }
+                        Text(
+                            text = "Open Music",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = WaveChordPalette.InkPrimary,
+                        )
                         TextButton(onClick = { onPlayAudioList(discovery.audiusTrending, 0) }) {
                             Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp))
                             Text("Play All")

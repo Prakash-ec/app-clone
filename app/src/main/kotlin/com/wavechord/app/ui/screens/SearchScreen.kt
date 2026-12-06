@@ -56,12 +56,10 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.wavechord.app.data.UnifiedSearchResult
 import com.wavechord.app.data.YouTubeSearchCapabilityStatus
-import com.wavechord.app.ui.components.AuthTierPill
 import com.wavechord.app.ui.components.TrackRowItem
 import com.wavechord.app.ui.components.VideoSkeletonCard
 import com.wavechord.app.ui.components.YouTubeVideoCompactRow
 import com.wavechord.app.ui.theme.WaveChordPalette
-import com.wavechord.core.model.AuthTier
 import com.wavechord.core.model.MediaTrack
 
 private enum class SearchTab(val label: String) {
@@ -214,48 +212,17 @@ fun SearchScreen(
             }
         } else if (result == null) {
             item {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = WaveChordPalette.SlateElevated,
-                    border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = "Fast Multi-Source Discovery",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = WaveChordPalette.InkPrimary,
-                        )
-                        Text(
-                            text = "• Paste any YouTube link or video ID to open and play directly via oEmbed + Official YouTube Embed.\n" +
-                                "• Search subscribed YouTube RSS channels, Audius, Internet Archive, iTunes Previews, MusicBrainz, and local device audio with zero API keys.\n" +
-                                "• Global YouTube catalog search & pagination activate automatically via the WaveChord backend or your YouTube OAuth connection.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = WaveChordPalette.InkMuted,
-                        )
-                    }
-                }
+                Text(
+                    text = "Search videos, Shorts, songs, or paste a YouTube URL",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = WaveChordPalette.InkMuted,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                )
             }
         } else {
             if (selectedTab == SearchTab.ALL || selectedTab == SearchTab.YOUTUBE) {
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("YouTube Videos", style = MaterialTheme.typography.headlineSmall)
-                        AuthTierPill(
-                            when (result.youTubeStatus) {
-                                YouTubeSearchCapabilityStatus.ReadyWithOAuth -> AuthTier.OAUTH_OPTIONAL
-                                YouTubeSearchCapabilityStatus.ReadyWithApiKey,
-                                YouTubeSearchCapabilityStatus.ReadyViaBackend -> AuthTier.PROVIDER_API_KEY_OPTIONAL
-                                YouTubeSearchCapabilityStatus.RequiresOptionalKeyOrOAuth -> AuthTier.NO_KEY
-                            },
-                        )
-                    }
+                    Text("YouTube Videos", style = MaterialTheme.typography.headlineSmall)
                 }
 
                 result.youTubeDirectTarget?.let { direct ->
@@ -293,12 +260,12 @@ fun SearchScreen(
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Global YouTube Search Requires Backend Key or OAuth",
+                                        text = "Global search needs YouTube OAuth or backend API key",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = WaveChordPalette.InkPrimary,
                                     )
                                     Text(
-                                        text = "Matched ${result.youTubeFeedMatches.size} videos from public YouTube RSS feeds. Set YOUTUBE_DATA_API_KEY on the WaveChord backend or connect YouTube OAuth in Account for global search, or paste any YouTube video URL above to play directly.",
+                                        text = "Connect YouTube in Account or check Settings. You can still paste any YouTube link above.",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = WaveChordPalette.InkMuted,
                                     )

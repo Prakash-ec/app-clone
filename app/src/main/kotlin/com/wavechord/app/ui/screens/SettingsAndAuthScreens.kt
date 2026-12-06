@@ -136,20 +136,19 @@ fun SettingsScreen(
                             Icon(Icons.Rounded.Security, null, tint = WaveChordPalette.ResonanceCyan)
                             Text("Google & YouTube Account", style = MaterialTheme.typography.titleMedium)
                         }
-                        AuthTierPill(AuthTier.OAUTH_OPTIONAL)
                     }
                     Text(
                         text = if (activeSession != null) {
-                            "Signed in as ${activeSession.displayName} (${activeSession.email})" +
-                                if (activeSession.hasYouTubeOAuth) " • YouTube OAuth active" else " • Identity only"
+                            "${activeSession.displayName} (${activeSession.email})" +
+                                if (activeSession.hasYouTubeOAuth) " • YouTube connected" else ""
                         } else {
-                            "Not signed in. All local playback & open-provider discovery works without signing in."
+                            "Not signed in."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = WaveChordPalette.InkMuted,
                     )
                     Text(
-                        text = "Token Encryption: " + if (vaultDiagnostics.usingAndroidKeystore) {
+                        text = if (vaultDiagnostics.usingAndroidKeystore) {
                             "Android Keystore Hardware AES-256-GCM"
                         } else {
                             "AES-256-GCM Local Vault"
@@ -183,10 +182,9 @@ fun SettingsScreen(
                             Icon(Icons.Rounded.Key, null, tint = WaveChordPalette.StudioAmber)
                             Text("Optional Provider Credentials", style = MaterialTheme.typography.titleMedium)
                         }
-                        AuthTierPill(AuthTier.PROVIDER_API_KEY_OPTIONAL)
                     }
                     Text(
-                        text = "Google Sign-In uses the configured Web OAuth Client ID automatically, YouTube OAuth uses the configured Android OAuth Client via AppAuth PKCE, and global YouTube Data API search uses the server-side Render backend key. You never need to paste a shared YouTube API key into the app.",
+                        text = "Sign-In, YouTube OAuth, and backend search are preconfigured. Open music sources work with zero keys.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = WaveChordPalette.InkMuted,
                     )
@@ -196,9 +194,9 @@ fun SettingsScreen(
                         status = if (isGoogleSignInConfigured) "Configured" else "Not configured",
                         positive = isGoogleSignInConfigured,
                         detail = if (isGoogleSignInConfigured) {
-                            "Uses configured Web OAuth Client ID via Android Credential Manager."
+                            "Web OAuth Client active via Credential Manager."
                         } else {
-                            "Missing GOOGLE_SERVER_CLIENT_ID in local.properties (required for Credential Manager)."
+                            "Add GOOGLE_SERVER_CLIENT_ID to local.properties."
                         },
                     )
                     ConfigStatusRow(
@@ -206,10 +204,10 @@ fun SettingsScreen(
                         status = if (ytOAuthConnected) "Connected" else "Not connected",
                         positive = ytOAuthConnected,
                         detail = when {
-                            ytOAuthConnected -> "Connected as ${activeSession?.youtubeChannelTitle ?: "YouTube channel"} (AppAuth PKCE, youtube.readonly)."
+                            ytOAuthConnected -> "Connected (${activeSession.youtubeChannelTitle ?: "youtube.readonly"})."
                             isYouTubeOAuthConfigured || oauthClientInput.isNotBlank() ->
-                                "Android OAuth client is configured. Connect your account from the Account tab to access your channel and personalized OAuth search."
-                            else -> "Missing GOOGLE_OAUTH_ANDROID_CLIENT_ID in local.properties (or set an optional custom override below)."
+                                "Ready via AppAuth PKCE. Connect in Account tab."
+                            else -> "Add GOOGLE_OAUTH_ANDROID_CLIENT_ID to local.properties."
                         },
                     )
                     ConfigStatusRow(
@@ -218,10 +216,10 @@ fun SettingsScreen(
                         positive = ytDataApiAvailable,
                         detail = when {
                             connectionDiagnostics?.youtubeDataApiAvailable == true ->
-                                "Available via server-side API key on https://wavechord-backend.onrender.com (no secrets in APK)."
+                                "Enabled via WaveChord backend server key."
                             ytOAuthConnected ->
-                                "Available via your connected YouTube OAuth token."
-                            else -> "Set YOUTUBE_DATA_API_KEY in Render environment variables for unauthenticated global search, or connect YouTube OAuth. Public RSS, oEmbed, Audius & local audio work without it."
+                                "Enabled via connected YouTube OAuth token."
+                            else -> "Set YOUTUBE_DATA_API_KEY on Render or connect YouTube OAuth."
                         },
                     )
                     ConfigStatusRow(
@@ -235,11 +233,10 @@ fun SettingsScreen(
                         },
                         positive = backendOnline,
                         detail = when {
-                            connectionDiagnostics == null ->
-                                "Tap Test Connection to verify https://wavechord-backend.onrender.com and public discovery providers."
+                            connectionDiagnostics == null -> "Tap Test Connection to check backend status."
                             connectionDiagnostics.backendOnline ->
-                                "https://wavechord-backend.onrender.com • ${connectionDiagnostics.backendLatencyMs}ms • YouTube RSS: ${if (connectionDiagnostics.rssReachable) "OK" else "Slow"} • Audius: ${if (connectionDiagnostics.audiusReachable) "OK" else "Slow"}"
-                            else -> "https://wavechord-backend.onrender.com unreachable (${connectionDiagnostics.backendMessage}). Direct YouTube RSS, oEmbed, Audius & local playback still run."
+                                "${connectionDiagnostics.backendLatencyMs}ms • RSS: ${if (connectionDiagnostics.rssReachable) "OK" else "Slow"} • Audius: ${if (connectionDiagnostics.audiusReachable) "OK" else "Slow"}"
+                            else -> "Backend unreachable (${connectionDiagnostics.backendMessage})."
                         },
                     )
 
@@ -421,9 +418,9 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Clean-Room Open-Source Licenses", style = MaterialTheme.typography.titleMedium)
+                    Text("About & Playback", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "Built from scratch using Apache-2.0 / MIT permissive dependencies only: Jetpack Compose & Material 3, Jetpack Media3, Room, WorkManager, AndroidX Credentials, AppAuth-Android (Apache-2.0), WebKit, Palette, Coil 3 (Apache-2.0), Haze (Apache-2.0), OkHttp (Apache-2.0), Kotlinx Serialization/Coroutines (Apache-2.0). Zero GPL/AGPL dependencies, zero BotGuard or ad-stripping.",
+                        text = "YouTube videos & Shorts continue when minimized via Picture-in-Picture. Local music & open audio continue playing when minimized or with the screen off.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = WaveChordPalette.InkMuted,
                     )
@@ -595,22 +592,7 @@ fun AccountScreen(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AuthTierPill(if (activeSession?.hasYouTubeOAuth == true) AuthTier.OAUTH_OPTIONAL else AuthTier.NO_KEY)
-                    if (activeSession?.hasYouTubeOAuth == true) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = WaveChordPalette.YouTubeRed.copy(alpha = 0.14f),
-                        ) {
-                            Text(
-                                text = "youtube.readonly Authorized",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = WaveChordPalette.YouTubeRed,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
-                        }
-                    }
                 }
-
                 if (activeSession?.hasYouTubeOAuth == true) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -688,9 +670,8 @@ fun AccountScreen(
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Permissions & Token Security", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = "• Google Sign-In uses Android Credential Manager (openid, email, profile) and never grants YouTube access automatically.\n" +
-                        "• YouTube access requests only the read-only scope (https://www.googleapis.com/auth/youtube.readonly) via AppAuth OAuth 2.0 PKCE when you choose it.\n" +
-                        "• Encryption: ${if (vaultDiagnostics.usingAndroidKeystore) "Android Keystore Hardware AES-256-GCM" else "AES-256-GCM Local Vault"} (excluded from Auto Backup).",
+                    text = "• Google Sign-In is identity-only; YouTube OAuth uses read-only PKCE access.\n" +
+                        "• Encryption: ${if (vaultDiagnostics.usingAndroidKeystore) "Android Keystore Hardware AES-256-GCM" else "AES-256-GCM Local Vault"}.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = WaveChordPalette.InkMuted,
                 )

@@ -98,7 +98,7 @@ fun PlaylistsScreen(
         if (playlists.isEmpty()) {
             item {
                 Text(
-                    text = "Create local or mixed-source playlists from any audio track or YouTube video.",
+                    text = "No playlists yet.",
                     color = WaveChordPalette.InkMuted,
                 )
             }

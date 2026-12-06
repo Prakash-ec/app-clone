@@ -5,6 +5,9 @@ import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,13 +74,15 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wavechord.app.ui.VideoDetailUiState
-import com.wavechord.app.ui.components.AuthTierPill
 import com.wavechord.app.ui.components.ChannelAvatarBadge
 import com.wavechord.app.ui.components.TrackRowItem
 import com.wavechord.app.ui.components.YouTubeVideoCompactRow
@@ -222,7 +227,7 @@ fun VideoPlayerScreen(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 10.dp),
+                                .padding(bottom = 18.dp),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -258,6 +263,30 @@ fun VideoPlayerScreen(
                     }
                 }
             }
+
+            if (!isInPipMode) {
+                val duration = playerState.durationMs.coerceAtLeast(1L)
+                val progress = if (isScrubbing) {
+                    scrubFraction
+                } else {
+                    (playerState.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+                }
+                YouTubeOverlayTimelineBar(
+                    progress = progress,
+                    isScrubbing = isScrubbing,
+                    onScrubStartOrChange = { frac ->
+                        isScrubbing = true
+                        scrubFraction = frac
+                    },
+                    onScrubFinish = {
+                        controller.seekTo((scrubFraction * duration).toLong())
+                        isScrubbing = false
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth(),
+                )
+            }
         }
 
         if (isInPipMode) return@Column
@@ -268,33 +297,18 @@ fun VideoPlayerScreen(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                val duration = playerState.durationMs.coerceAtLeast(1L)
-                val progress = if (isScrubbing) {
-                    scrubFraction
-                } else {
-                    (playerState.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-                }
-
-                Slider(
-                    value = progress,
-                    onValueChange = {
-                        isScrubbing = true
-                        scrubFraction = it
-                    },
-                    onValueChangeFinished = {
-                        controller.seekTo((scrubFraction * duration).toLong())
-                        isScrubbing = false
-                    },
-                    modifier = Modifier.height(28.dp),
-                )
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val displayedPosMs = if (isScrubbing) {
+                        (scrubFraction * playerState.durationMs.coerceAtLeast(1L)).toLong()
+                    } else {
+                        playerState.positionMs
+                    }
                     Text(
-                        text = "${formatDurationMs(playerState.positionMs)} / ${formatDurationMs(playerState.durationMs)}",
+                        text = "${formatDurationMs(displayedPosMs)} / ${formatDurationMs(playerState.durationMs)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = WaveChordPalette.InkMuted,
                     )
@@ -504,7 +518,6 @@ fun VideoPlayerScreen(
                                     color = WaveChordPalette.InkMuted,
                                 )
                             }
-                            detail?.let { AuthTierPill(it.authTierUsed) }
                             Icon(
                                 imageVector = if (showDescription) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                 contentDescription = "Toggle description",
@@ -617,7 +630,7 @@ fun VideoPlayerScreen(
                                 )
                                 Text(
                                     text = detail?.subscriberCount?.let { "${formatCompactCount(it)} subscribers" }
-                                        ?: "Official YouTube Embedded Player",
+                                        ?: "YouTube",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = WaveChordPalette.InkMuted,
                                 )
@@ -658,6 +671,76 @@ fun VideoPlayerScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun YouTubeOverlayTimelineBar(
+    progress: Float,
+    isScrubbing: Boolean,
+    onScrubStartOrChange: (Float) -> Unit,
+    onScrubFinish: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val clamped = progress.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .height(16.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val widthPx = size.width.toFloat().coerceAtLeast(1f)
+                    onScrubStartOrChange((offset.x / widthPx).coerceIn(0f, 1f))
+                    onScrubFinish()
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        val widthPx = size.width.toFloat().coerceAtLeast(1f)
+                        onScrubStartOrChange((offset.x / widthPx).coerceIn(0f, 1f))
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val widthPx = size.width.toFloat().coerceAtLeast(1f)
+                        onScrubStartOrChange((change.position.x / widthPx).coerceIn(0f, 1f))
+                    },
+                    onDragEnd = { onScrubFinish() },
+                    onDragCancel = { onScrubFinish() },
+                )
+            },
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(14.dp),
+        ) {
+            val strokePx = if (isScrubbing) 4.dp.toPx() else 2.5.dp.toPx()
+            val y = size.height - strokePx / 2f
+            val activeX = (size.width * clamped).coerceIn(0f, size.width)
+            drawLine(
+                color = Color.White.copy(alpha = 0.34f),
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = strokePx,
+                cap = StrokeCap.Butt,
+            )
+            if (activeX > 0f) {
+                drawLine(
+                    color = WaveChordPalette.YouTubeRed,
+                    start = Offset(0f, y),
+                    end = Offset(activeX, y),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Butt,
+                )
+            }
+            val thumbRadius = if (isScrubbing) 6.5.dp.toPx() else 4.5.dp.toPx()
+            drawCircle(
+                color = WaveChordPalette.YouTubeRed,
+                radius = thumbRadius,
+                center = Offset(activeX, y),
+            )
         }
     }
 }
@@ -741,7 +824,6 @@ fun ChannelDetailScreen(
                                         detail.handle?.let { Text(it, color = WaveChordPalette.InkMuted) }
                                     }
                                 }
-                                AuthTierPill(detail.authTierUsed)
                             }
                             if (detail.subscriberCount != null) {
                                 Text(
@@ -760,7 +842,7 @@ fun ChannelDetailScreen(
                             Button(onClick = { onToggleSubscribe(channelId) }) {
                                 Icon(Icons.Rounded.RssFeed, null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(if (isSubscribed) "Subscribed in RSS" else "Subscribe to Channel RSS")
+                                Text(if (isSubscribed) "Subscribed" else "Subscribe")
                             }
                         }
                     }

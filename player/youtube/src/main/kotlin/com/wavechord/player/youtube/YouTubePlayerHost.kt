@@ -1,12 +1,19 @@
 package com.wavechord.player.youtube
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -16,6 +23,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -62,13 +70,43 @@ fun YouTubePlayerHost(
     val activeVideoId = remember { mutableStateOf(initialSafeId) }
     val pageLoaded = remember { mutableStateOf(false) }
     val pendingScripts = remember { mutableListOf<String>() }
+    val customViewContainer = remember { mutableStateOf<FrameLayout?>(null) }
+
+    fun findHostActivity(ctx: Context): Activity? {
+        var cur: Context? = ctx
+        while (cur is ContextWrapper) {
+            if (cur is Activity) return cur
+            cur = cur.baseContext
+        }
+        return null
+    }
+
+    fun removeFullscreenCustomView() {
+        customViewContainer.value?.let { container ->
+            (container.parent as? ViewGroup)?.removeView(container)
+            container.removeAllViews()
+        }
+        customViewContainer.value = null
+    }
 
     val webView = remember {
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
             .build()
 
+        if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            runCatching { WebView.setWebContentsDebuggingEnabled(true) }
+        }
+
         WebView(context).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            setBackgroundColor(Color.BLACK)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                isForceDarkAllowed = false
+            }
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
@@ -79,6 +117,13 @@ fun YouTubePlayerHost(
             settings.javaScriptCanOpenWindowsAutomatically = false
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
+
+            addOnLayoutChangeListener { v, left, top, right, bottom, _, _, _, _ ->
+                Log.d(
+                    "WaveChordWebView",
+                    "Layout [${right - left}x${bottom - top}] hw=${v.isHardwareAccelerated} layer=${v.layerType} vis=${v.visibility} attached=${v.isAttachedToWindow}",
+                )
+            }
 
             addJavascriptInterface(YouTubeJsBridge(controller, mainHandler), "WaveChordYtBridge")
 
@@ -96,11 +141,38 @@ fun YouTubePlayerHost(
                 }
 
                 override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                    if (view == null) {
+                        callback?.onCustomViewHidden()
+                        return
+                    }
+                    removeFullscreenCustomView()
                     customViewCallback = callback
+                    val decor = findHostActivity(context)?.window?.decorView as? ViewGroup
+                    if (decor != null) {
+                        val container = FrameLayout(context).apply {
+                            setBackgroundColor(Color.BLACK)
+                            addView(
+                                view,
+                                ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                ),
+                            )
+                        }
+                        decor.addView(
+                            container,
+                            ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            ),
+                        )
+                        customViewContainer.value = container
+                    }
                     onFullscreenRequested?.invoke(true)
                 }
 
                 override fun onHideCustomView() {
+                    removeFullscreenCustomView()
                     customViewCallback?.onCustomViewHidden()
                     customViewCallback = null
                     onFullscreenRequested?.invoke(false)
@@ -192,8 +264,9 @@ fun YouTubePlayerHost(
     }
 
     DisposableEffect(controller, webView) {
-        controller.attachSink(commandSink)
+        controller.attachSink(commandSink, initialVideoId = initialSafeId)
         onDispose {
+            removeFullscreenCustomView()
             controller.detachSink(commandSink)
             webView.stopLoading()
             webView.destroy()
@@ -203,7 +276,12 @@ fun YouTubePlayerHost(
     DisposableEffect(lifecycleOwner, webView, isInPipMode) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> if (!isInPipMode) webView.onPause()
+                Lifecycle.Event.ON_PAUSE -> {
+                    val activityInPip = findHostActivity(context)?.isInPictureInPictureMode == true
+                    if (!isInPipMode && !activityInPip) {
+                        webView.onPause()
+                    }
+                }
                 Lifecycle.Event.ON_RESUME -> webView.onResume()
                 else -> Unit
             }

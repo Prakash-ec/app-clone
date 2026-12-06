@@ -376,6 +376,69 @@ class YouTubeDataApiProvider(
             }
         }
 
+    suspend fun fetchUserSubscriptions(
+        oauthAccessToken: String,
+        maxResults: Int = 25,
+    ): Result<List<YouTubeFeedSource>> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(oauthAccessToken.isNotBlank()) { "OAuth token required for user YouTube subscriptions" }
+            val url = buildAuthUrl(
+                path = "subscriptions",
+                params = mapOf(
+                    "part" to "snippet",
+                    "mine" to "true",
+                    "order" to "relevance",
+                    "maxResults" to maxResults.coerceIn(1, 50).toString(),
+                ),
+                oauthAccessToken = oauthAccessToken,
+                apiKey = null,
+            )
+            val obj = executeAuthorizedJson(url, oauthAccessToken)
+            val items = obj.optJSONArray("items") ?: return@runCatching emptyList()
+            buildList {
+                for (i in 0 until items.length()) {
+                    val item = items.optJSONObject(i) ?: continue
+                    val snippet = item.optJSONObject("snippet") ?: continue
+                    val cid = snippet.optJSONObject("resourceId")?.optString("channelId")?.takeIf { it.isNotBlank() }
+                        ?: continue
+                    val title = RssAtomParser.decodeHtmlEntities(snippet.optString("title", cid))
+                    add(
+                        YouTubeFeedSource(
+                            id = "ch:$cid",
+                            title = title,
+                            feedType = YouTubeFeedType.CHANNEL,
+                            youtubeId = cid,
+                            authorName = title,
+                            isPinnedDefault = false,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun fetchUserLikedVideos(
+        oauthAccessToken: String,
+        maxResults: Int = 15,
+    ): Result<List<MediaTrack>> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(oauthAccessToken.isNotBlank()) { "OAuth token required for liked YouTube videos" }
+            val url = buildAuthUrl(
+                path = "videos",
+                params = mapOf(
+                    "part" to "snippet,contentDetails,statistics",
+                    "myRating" to "like",
+                    "maxResults" to maxResults.coerceIn(1, 25).toString(),
+                ),
+                oauthAccessToken = oauthAccessToken,
+                apiKey = null,
+            )
+            val obj = executeAuthorizedJson(url, oauthAccessToken)
+            val items = obj.optJSONArray("items") ?: return@runCatching emptyList()
+            parseSearchItems(items, AuthTier.OAUTH_OPTIONAL)
+        }
+    }
+
     private fun requireCreds(oauthAccessToken: String?, apiKey: String?) {
         if (oauthAccessToken.isNullOrBlank() && apiKey.isNullOrBlank()) {
             throw IllegalStateException(

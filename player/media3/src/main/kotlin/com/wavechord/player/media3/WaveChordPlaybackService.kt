@@ -128,6 +128,7 @@ class WaveChordPlaybackService : MediaLibraryService() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(audioCacheManager.playbackDataSourceFactory()))
             .setAudioAttributes(attrs, true)
             .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
             .apply {
                 if (sessionId != C.AUDIO_SESSION_ID_UNSET) {

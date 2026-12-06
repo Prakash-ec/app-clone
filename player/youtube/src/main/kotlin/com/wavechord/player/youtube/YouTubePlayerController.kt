@@ -54,8 +54,15 @@ class YouTubePlayerController {
     private var pendingVideoId: String? = null
     private var pendingStartSec: Double = 0.0
 
-    fun attachSink(commandSink: YouTubeCommandSink) {
+    fun attachSink(commandSink: YouTubeCommandSink, initialVideoId: String? = null) {
         sink = commandSink
+        val cleanInitial = initialVideoId
+            ?.replace(Regex("[^A-Za-z0-9_-]"), "")
+            ?.takeIf { it.isNotEmpty() }
+        if (cleanInitial != null) {
+            markInitialVideoLoading(cleanInitial)
+            return
+        }
         val vid = pendingVideoId
         if (!vid.isNullOrBlank()) {
             loadVideo(vid, (pendingStartSec * 1000).toLong())

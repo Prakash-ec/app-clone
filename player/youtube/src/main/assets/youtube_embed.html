@@ -5,11 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <style>
-    html, body, #player {
+    html, body, #player, iframe {
       margin: 0;
       padding: 0;
+      display: block;
       width: 100%;
       height: 100%;
+      border: 0;
       background: #000000;
       overflow: hidden;
     }
@@ -42,6 +44,38 @@
       } catch (e) {}
     }
 
+    function emitDiagnostics(tag) {
+      try {
+        var el = document.getElementById('player');
+        var rect = el ? el.getBoundingClientRect() : null;
+        var cs = el ? window.getComputedStyle(el) : null;
+        var iframes = document.querySelectorAll('iframe');
+        var payload = {
+          tag: tag || 'diag',
+          winW: window.innerWidth,
+          winH: window.innerHeight,
+          dpr: window.devicePixelRatio || 1,
+          elTag: el ? el.tagName : 'NONE',
+          elW: rect ? Math.round(rect.width) : 0,
+          elH: rect ? Math.round(rect.height) : 0,
+          elTop: rect ? Math.round(rect.top) : 0,
+          elLeft: rect ? Math.round(rect.left) : 0,
+          display: cs ? cs.display : '',
+          visibility: cs ? cs.visibility : '',
+          opacity: cs ? cs.opacity : '',
+          zIndex: cs ? cs.zIndex : '',
+          iframeCount: iframes ? iframes.length : 0,
+          videoId: pendingVideoId || loadedInConstructorId || '',
+          playerState: (player && player.getPlayerState) ? player.getPlayerState() : -99,
+          posSec: (player && player.getCurrentTime) ? Number((player.getCurrentTime() || 0).toFixed(2)) : 0
+        };
+        if (window.console && console.log) {
+          console.log('[WC_DIAG] ' + JSON.stringify(payload));
+        }
+        notifyBridge('diag', payload);
+      } catch (e) {}
+    }
+
     function createPlayerIfNeeded() {
       if (!isIframeApiReady || !pendingVideoId || player || typeof YT === 'undefined' || !YT.Player) {
         return;
@@ -65,6 +99,7 @@
         },
         events: {
           onReady: function () {
+            emitDiagnostics('ready');
             notifyBridge('ready', { videoId: loadedInConstructorId || pendingVideoId || '' });
             if (pendingVideoId && pendingVideoId !== loadedInConstructorId) {
               loadedInConstructorId = pendingVideoId;
@@ -75,6 +110,7 @@
             startPolling();
           },
           onStateChange: function (e) {
+            emitDiagnostics('state_' + e.data);
             pushSnapshot('state', e.data);
           },
           onPlaybackRateChange: function (e) {
@@ -87,10 +123,12 @@
             pushMeta();
           },
           onError: function (e) {
+            emitDiagnostics('error_' + e.data);
             notifyBridge('error', { code: e.data });
           }
         }
       });
+      emitDiagnostics('iframe_created');
     }
 
     window.onYouTubeIframeAPIReady = function () {

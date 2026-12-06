@@ -23,6 +23,7 @@ import com.wavechord.app.ui.screens.AccountScreen
 import com.wavechord.app.ui.screens.DiscoverScreen
 import com.wavechord.app.ui.screens.SearchScreen
 import com.wavechord.app.ui.screens.SettingsScreen
+import com.wavechord.app.ui.screens.ShortsScreen
 import com.wavechord.app.ui.screens.VideoPlayerScreen
 import com.wavechord.app.ui.theme.WaveChordTheme
 import com.wavechord.core.auth.EncryptedSessionStore
@@ -218,7 +219,7 @@ class WaveChordAppIntegrationTest {
             }
         }
         composeRule.onNodeWithText("WaveChord").assertIsDisplayed()
-        composeRule.onNodeWithText("No API Key").assertIsDisplayed()
+        composeRule.onNodeWithText("Search or paste YouTube link").assertIsDisplayed()
         composeRule.onNodeWithText("Acoustic Session").assertIsDisplayed()
         composeRule.onNodeWithText("Tech").assertIsDisplayed()
     }
@@ -413,5 +414,40 @@ class WaveChordAppIntegrationTest {
         composeRule.onNodeWithText("Up Next").assertIsDisplayed()
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Related Performance"))
         composeRule.onNodeWithText("Related Performance").assertIsDisplayed()
+    }
+
+    @Test
+    fun `ShortsScreen renders topic chips and YouTube Short metadata`() {
+        val sampleShort = MediaTrack(
+            id = "yt:short123456",
+            title = "Quick Coding Tip #shorts",
+            artist = "Fireship",
+            sourceKind = MediaSourceKind.YOUTUBE_VIDEO,
+            youtubeVideoId = "short123456",
+            channelTitle = "Fireship",
+            viewCount = 125_000L,
+        )
+        composeRule.setContent {
+            WaveChordTheme {
+                ShortsScreen(
+                    videos = listOf(sampleShort),
+                    selectedTopic = "Trending",
+                    isLoading = false,
+                    favoriteIds = emptySet(),
+                    isInPipMode = false,
+                    onSelectTopic = {},
+                    onRefresh = {},
+                    onBeforePlaybackStart = {},
+                    onOpenFullPlayer = {},
+                    onOpenChannel = {},
+                    onToggleFavorite = {},
+                    onAddToPlaylist = {},
+                    contentPadding = PaddingValues(0.dp),
+                )
+            }
+        }
+        composeRule.onNodeWithText("Shorts").assertIsDisplayed()
+        composeRule.onNodeWithText("Trending").assertIsDisplayed()
+        composeRule.onNodeWithText("Quick Coding Tip #shorts").assertIsDisplayed()
     }
 }
