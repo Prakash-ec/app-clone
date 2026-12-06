@@ -115,8 +115,9 @@ class MainActivity : ComponentActivity() {
                     intentRes.fold(
                         onSuccess = { oauthLauncher.launch(it) },
                         onFailure = { err ->
-                            // Route through auth banner cleanly
-                            viewModel.handleYouTubeOAuthResult(null)
+                            viewModel.reportAuthMessage(
+                                err.message ?: "Configure an Android OAuth Client ID before connecting YouTube.",
+                            )
                         },
                     )
                 },

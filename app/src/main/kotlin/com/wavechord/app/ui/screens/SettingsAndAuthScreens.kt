@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,9 +29,13 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,10 +55,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.wavechord.app.ui.components.AuthTierPill
+import com.wavechord.app.ui.components.formatCompactCount
 import com.wavechord.app.ui.theme.WaveChordPalette
 import com.wavechord.core.auth.AuthVaultSnapshot
 import com.wavechord.core.auth.VaultSecurityDiagnostics
@@ -351,6 +359,270 @@ fun SettingsScreen(
                         color = WaveChordPalette.InkMuted,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun AccountScreen(
+    authVault: AuthVaultSnapshot,
+    authBanner: String?,
+    isAuthLoading: Boolean,
+    vaultDiagnostics: VaultSecurityDiagnostics,
+    onSignInWithGoogle: () -> Unit,
+    onConnectYouTubeOAuth: () -> Unit,
+    onRefreshYouTubeProfile: () -> Unit,
+    onSwitchAccount: (String) -> Unit,
+    onLogoutAccount: (String) -> Unit,
+    onLogoutAll: () -> Unit,
+    onDismissBanner: () -> Unit,
+    onOpenSettings: () -> Unit,
+    contentPadding: PaddingValues,
+) {
+    val activeSession = authVault.sessions.firstOrNull { it.sessionId == authVault.activeSessionId }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(WaveChordPalette.ObsidianCanvas)
+            .verticalScroll(rememberScrollState())
+            .padding(
+                top = contentPadding.calculateTopPadding() + 12.dp,
+                bottom = contentPadding.calculateBottomPadding() + 28.dp,
+                start = 16.dp,
+                end = 16.dp,
+            ),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Account", style = MaterialTheme.typography.headlineLarge)
+            FilledTonalButton(onClick = onOpenSettings) {
+                Icon(Icons.Rounded.Settings, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Settings")
+            }
+        }
+
+        if (isAuthLoading) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CircularProgressIndicator(
+                    color = WaveChordPalette.ResonanceCyan,
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.dp,
+                )
+                Text("Verifying account & permissions...", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+
+        if (!authBanner.isNullOrBlank()) {
+            Surface(
+                color = WaveChordPalette.GlassSurface,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, WaveChordPalette.ResonanceCyan.copy(alpha = 0.5f)),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(authBanner, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = onDismissBanner) { Text("OK") }
+                }
+            }
+        }
+
+        // Google & YouTube Identity Card
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = WaveChordPalette.SlateElevated,
+            border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    val avatar = activeSession?.youtubeChannelAvatarUrl ?: activeSession?.avatarUrl
+                    if (!avatar.isNullOrBlank()) {
+                        AsyncImage(
+                            model = avatar,
+                            contentDescription = activeSession?.displayName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(48.dp).clip(CircleShape),
+                        )
+                    } else {
+                        Icon(
+                            Icons.Rounded.AccountCircle,
+                            contentDescription = null,
+                            tint = if (activeSession != null) WaveChordPalette.ResonanceCyan else WaveChordPalette.InkMuted,
+                            modifier = Modifier.size(48.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = activeSession?.displayName ?: "Not signed in",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = activeSession?.email ?: "Sign in with Google or connect YouTube OAuth (optional)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = WaveChordPalette.InkMuted,
+                        )
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AuthTierPill(if (activeSession?.hasYouTubeOAuth == true) AuthTier.OAUTH_OPTIONAL else AuthTier.NO_KEY)
+                    if (activeSession?.hasYouTubeOAuth == true) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = WaveChordPalette.YouTubeRed.copy(alpha = 0.14f),
+                        ) {
+                            Text(
+                                text = "youtube.readonly Authorized",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WaveChordPalette.YouTubeRed,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+
+                if (activeSession?.hasYouTubeOAuth == true) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = WaveChordPalette.GlassSurface,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Rounded.SmartDisplay, null, tint = WaveChordPalette.YouTubeRed)
+                                Column {
+                                    Text(
+                                        text = activeSession.youtubeChannelTitle ?: "YouTube Account Connected",
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                    val meta = buildList {
+                                        activeSession.youtubeChannelHandle?.let(::add)
+                                        activeSession.youtubeSubscriberCount?.let {
+                                            add("${formatCompactCount(it)} subscribers")
+                                        }
+                                    }.joinToString(" • ")
+                                    if (meta.isNotEmpty()) {
+                                        Text(meta, style = MaterialTheme.typography.labelSmall, color = WaveChordPalette.InkMuted)
+                                    }
+                                }
+                            }
+                            IconButton(onClick = onRefreshYouTubeProfile) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh YouTube channel")
+                            }
+                        }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = onSignInWithGoogle,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.PersonAdd, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Google Sign-In")
+                    }
+                    FilledTonalButton(
+                        onClick = onConnectYouTubeOAuth,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.Key, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (activeSession?.hasYouTubeOAuth == true) "Reconnect YT" else "YouTube OAuth")
+                    }
+                }
+            }
+        }
+
+        // Permissions & Security Transparency
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = WaveChordPalette.SlateElevated,
+            border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Permissions & Token Security", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "• Google Sign-In uses Android Credential Manager (openid, email, profile) and never grants YouTube access automatically.\n" +
+                        "• YouTube access requests only the read-only scope (https://www.googleapis.com/auth/youtube.readonly) via AppAuth OAuth 2.0 PKCE when you choose it.\n" +
+                        "• Encryption: ${if (vaultDiagnostics.usingAndroidKeystore) "Android Keystore Hardware AES-256-GCM" else "AES-256-GCM Local Vault"} (excluded from Auto Backup).",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = WaveChordPalette.InkMuted,
+                )
+            }
+        }
+
+        if (authVault.sessions.isNotEmpty()) {
+            Text("Saved Accounts (${authVault.sessions.size})", style = MaterialTheme.typography.titleMedium)
+            authVault.sessions.forEach { session ->
+                val isActive = session.sessionId == authVault.activeSessionId
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { if (!isActive) onSwitchAccount(session.sessionId) },
+                    color = if (isActive) WaveChordPalette.GlassSurface else WaveChordPalette.SlateElevated,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isActive) WaveChordPalette.ResonanceCyan else WaveChordPalette.HairlineBorder,
+                    ),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = if (isActive) Icons.Rounded.CheckCircle else Icons.Rounded.SwapHoriz,
+                            contentDescription = null,
+                            tint = if (isActive) WaveChordPalette.ResonanceCyan else WaveChordPalette.InkMuted,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(session.displayName, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "${session.email} • ${session.authMethod.name}" +
+                                    if (session.hasYouTubeOAuth) " • YouTube ReadOnly" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WaveChordPalette.InkMuted,
+                            )
+                        }
+                        IconButton(onClick = { onLogoutAccount(session.sessionId) }) {
+                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Sign out account")
+                        }
+                    }
+                }
+            }
+            OutlinedButton(
+                onClick = onLogoutAll,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Sign Out All Accounts")
             }
         }
     }

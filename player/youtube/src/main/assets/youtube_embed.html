@@ -42,12 +42,14 @@
         height: '100%',
         videoId: pendingVideoId || undefined,
         playerVars: {
+          autoplay: 1,
           playsinline: 1,
           enablejsapi: 1,
           rel: 0,
-          fs: 0,
+          fs: 1,
           controls: 1,
           modestbranding: 1,
+          iv_load_policy: 3,
           origin: 'https://appassets.androidplatform.net'
         },
         events: {
@@ -106,12 +108,16 @@
         var state = (ytState !== undefined) ? ytState : (player.getPlayerState ? player.getPlayerState() : -1);
         var rate = player.getPlaybackRate ? player.getPlaybackRate() : 1.0;
         var q = player.getPlaybackQuality ? (player.getPlaybackQuality() || '') : '';
+        var vol = player.getVolume ? player.getVolume() : 100;
+        var muted = player.isMuted ? player.isMuted() : false;
         notifyBridge(eventName || 'tick', {
           state: state,
           currentTime: cur || 0,
           duration: dur || 0,
           playbackRate: rate || 1.0,
-          currentQuality: q
+          currentQuality: q,
+          volume: vol,
+          isMuted: Boolean(muted)
         });
       } catch (e) {}
     }
@@ -139,6 +145,22 @@
       },
       seekTo: function (seconds) {
         if (player && player.seekTo) player.seekTo(seconds, true);
+      },
+      setVolume: function (volumePercent) {
+        if (!player) return;
+        try {
+          if (player.isMuted && player.isMuted() && volumePercent > 0) player.unMute();
+          if (player.setVolume) player.setVolume(volumePercent);
+          pushSnapshot('tick');
+        } catch (e) {}
+      },
+      setMuted: function (muted) {
+        if (!player) return;
+        try {
+          if (muted && player.mute) player.mute();
+          else if (!muted && player.unMute) player.unMute();
+          pushSnapshot('tick');
+        } catch (e) {}
       },
       setPlaybackRate: function (rate) {
         if (player && player.setPlaybackRate) player.setPlaybackRate(rate);

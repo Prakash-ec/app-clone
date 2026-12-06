@@ -71,6 +71,12 @@ class YouTubeOEmbedProvider(
     }
 }
 
+data class YouTubeSearchPage(
+    val items: List<MediaTrack>,
+    val nextPageToken: String? = null,
+    val totalResults: Int? = null,
+)
+
 class YouTubeDataApiProvider(
     private val httpClient: OkHttpClient,
     private val baseApiUrl: String = "https://www.googleapis.com/youtube/v3",
@@ -81,45 +87,174 @@ class YouTubeDataApiProvider(
         oauthAccessToken: String?,
         apiKey: String?,
         maxResults: Int,
-    ): Result<List<MediaTrack>> = withContext(Dispatchers.IO) {
+    ): Result<List<MediaTrack>> = searchVideosPage(
+        query = query,
+        oauthAccessToken = oauthAccessToken,
+        apiKey = apiKey,
+        maxResults = maxResults,
+        pageToken = null,
+    ).map { it.items }
+
+    suspend fun searchVideosPage(
+        query: String,
+        oauthAccessToken: String? = null,
+        apiKey: String? = null,
+        maxResults: Int = 15,
+        pageToken: String? = null,
+    ): Result<YouTubeSearchPage> = withContext(Dispatchers.IO) {
         runCatching {
             requireCreds(oauthAccessToken, apiKey)
+            val params = buildMap {
+                put("part", "snippet")
+                put("type", "video")
+                put("maxResults", maxResults.coerceIn(1, 50).toString())
+                put("q", query)
+                if (!pageToken.isNullOrBlank()) put("pageToken", pageToken)
+            }
             val url = buildAuthUrl(
                 path = "search",
-                params = mapOf(
-                    "part" to "snippet",
-                    "type" to "video",
-                    "maxResults" to maxResults.coerceIn(1, 50).toString(),
-                    "q" to query,
-                ),
+                params = params,
                 oauthAccessToken = oauthAccessToken,
                 apiKey = apiKey,
             )
             val obj = executeAuthorizedJson(url, oauthAccessToken)
-            val items = obj.optJSONArray("items") ?: return@runCatching emptyList()
-            buildList {
+            val nextPage = obj.optString("nextPageToken").takeIf { it.isNotBlank() }
+            val total = obj.optJSONObject("pageInfo")?.optInt("totalResults")?.takeIf { it > 0 }
+            val items = obj.optJSONArray("items") ?: return@runCatching YouTubeSearchPage(emptyList(), nextPage, total)
+            val tracks = parseSearchItems(items, AuthTier.OAUTH_OPTIONAL.takeIf { !oauthAccessToken.isNullOrBlank() } ?: AuthTier.PROVIDER_API_KEY_OPTIONAL)
+            val enriched = enrichVideosMetadata(tracks, oauthAccessToken, apiKey)
+            YouTubeSearchPage(
+                items = enriched,
+                nextPageToken = nextPage,
+                totalResults = total,
+            )
+        }
+    }
+
+    suspend fun fetchTrendingVideos(
+        oauthAccessToken: String? = null,
+        apiKey: String? = null,
+        videoCategoryId: String? = null,
+        maxResults: Int = 15,
+        pageToken: String? = null,
+    ): Result<YouTubeSearchPage> = withContext(Dispatchers.IO) {
+        runCatching {
+            requireCreds(oauthAccessToken, apiKey)
+            val params = buildMap {
+                put("part", "snippet,contentDetails,statistics")
+                put("chart", "mostPopular")
+                put("maxResults", maxResults.coerceIn(1, 25).toString())
+                if (!videoCategoryId.isNullOrBlank()) put("videoCategoryId", videoCategoryId)
+                if (!pageToken.isNullOrBlank()) put("pageToken", pageToken)
+            }
+            val url = buildAuthUrl(
+                path = "videos",
+                params = params,
+                oauthAccessToken = oauthAccessToken,
+                apiKey = apiKey,
+            )
+            val obj = executeAuthorizedJson(url, oauthAccessToken)
+            val nextPage = obj.optString("nextPageToken").takeIf { it.isNotBlank() }
+            val items = obj.optJSONArray("items") ?: return@runCatching YouTubeSearchPage(emptyList(), nextPage)
+            val tracks = buildList {
                 for (i in 0 until items.length()) {
                     val item = items.optJSONObject(i) ?: continue
-                    val videoId = item.optJSONObject("id")?.optString("videoId")?.takeIf { it.isNotBlank() }
-                        ?: continue
+                    val videoId = item.optString("id").takeIf { it.isNotBlank() } ?: continue
                     val snippet = item.optJSONObject("snippet") ?: continue
-                    val thumb = bestThumb(snippet.optJSONObject("thumbnails"), videoId)
+                    val details = item.optJSONObject("contentDetails")
+                    val stats = item.optJSONObject("statistics")
                     add(
                         MediaTrack(
                             id = "yt:$videoId",
                             title = snippet.optString("title", "Video"),
                             artist = snippet.optString("channelTitle", "YouTube"),
-                            artworkUrl = thumb,
+                            durationMs = parseIso8601DurationMs(details?.optString("duration")) ?: 0L,
+                            artworkUrl = bestThumb(snippet.optJSONObject("thumbnails"), videoId),
                             sourceKind = MediaSourceKind.YOUTUBE_VIDEO,
                             youtubeVideoId = videoId,
                             channelId = snippet.optString("channelId").takeIf { it.isNotBlank() },
                             channelTitle = snippet.optString("channelTitle").takeIf { it.isNotBlank() },
                             publishedAt = snippet.optString("publishedAt").takeIf { it.isNotBlank() },
+                            viewCount = stats?.optString("viewCount")?.toLongOrNull(),
                             description = snippet.optString("description").takeIf { it.isNotBlank() },
                             licenseLabel = "YouTube Data API v3",
                         ),
                     )
                 }
+            }
+            YouTubeSearchPage(items = tracks, nextPageToken = nextPage)
+        }
+    }
+
+    private fun enrichVideosMetadata(
+        tracks: List<MediaTrack>,
+        oauthAccessToken: String?,
+        apiKey: String?,
+    ): List<MediaTrack> {
+        val ids = tracks.mapNotNull { it.youtubeVideoId }.distinct()
+        if (ids.isEmpty()) return tracks
+        return runCatching {
+            val url = buildAuthUrl(
+                path = "videos",
+                params = mapOf(
+                    "part" to "contentDetails,statistics",
+                    "id" to ids.joinToString(","),
+                ),
+                oauthAccessToken = oauthAccessToken,
+                apiKey = apiKey,
+            )
+            val obj = executeAuthorizedJson(url, oauthAccessToken)
+            val items = obj.optJSONArray("items") ?: return@runCatching tracks
+            val metaById = mutableMapOf<String, Pair<Long?, Long?>>()
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                val vid = item.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val dur = parseIso8601DurationMs(item.optJSONObject("contentDetails")?.optString("duration"))
+                val views = item.optJSONObject("statistics")?.optString("viewCount")?.toLongOrNull()
+                metaById[vid] = dur to views
+            }
+            tracks.map { track ->
+                val meta = track.youtubeVideoId?.let { metaById[it] }
+                if (meta != null) {
+                    track.copy(
+                        durationMs = meta.first ?: track.durationMs,
+                        viewCount = meta.second ?: track.viewCount,
+                    )
+                } else {
+                    track
+                }
+            }
+        }.getOrDefault(tracks)
+    }
+
+    internal fun parseSearchItems(items: org.json.JSONArray, @Suppress("UNUSED_PARAMETER") tier: AuthTier): List<MediaTrack> {
+        return buildList {
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                val videoId = item.optJSONObject("id")?.optString("videoId")?.takeIf { it.isNotBlank() }
+                    ?: item.optString("id").takeIf { it.length == 11 }
+                    ?: continue
+                val snippet = item.optJSONObject("snippet") ?: continue
+                val details = item.optJSONObject("contentDetails")
+                val stats = item.optJSONObject("statistics")
+                val thumb = bestThumb(snippet.optJSONObject("thumbnails"), videoId)
+                add(
+                    MediaTrack(
+                        id = "yt:$videoId",
+                        title = snippet.optString("title", "Video"),
+                        artist = snippet.optString("channelTitle", "YouTube"),
+                        durationMs = parseIso8601DurationMs(details?.optString("duration")) ?: 0L,
+                        artworkUrl = thumb,
+                        sourceKind = MediaSourceKind.YOUTUBE_VIDEO,
+                        youtubeVideoId = videoId,
+                        channelId = snippet.optString("channelId").takeIf { it.isNotBlank() },
+                        channelTitle = snippet.optString("channelTitle").takeIf { it.isNotBlank() },
+                        publishedAt = snippet.optString("publishedAt").takeIf { it.isNotBlank() },
+                        viewCount = stats?.optString("viewCount")?.toLongOrNull(),
+                        description = snippet.optString("description").takeIf { it.isNotBlank() },
+                        licenseLabel = "YouTube Data API v3",
+                    ),
+                )
             }
         }
     }

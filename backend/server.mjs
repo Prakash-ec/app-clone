@@ -3,6 +3,10 @@ import { URL } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 
+const VIDEO_ID_REGEX = /^[A-Za-z0-9_-]{11}$/;
+const CHANNEL_ID_REGEX = /^UC[A-Za-z0-9_-]{20,}$/;
+const YOUTUBE_READONLY_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
+
 /**
  * Load .env file if present in local development (never overrides existing env vars).
  */
@@ -48,12 +52,67 @@ class TtlCache {
   }
 }
 
+function extractBearerToken(req) {
+  const raw = req.headers.authorization;
+  if (!raw) return { token: null, malformed: false };
+  const match = /^Bearer\s+([A-Za-z0-9._~+/=-]+)$/i.exec(raw.trim());
+  if (!match) return { token: null, malformed: true };
+  return { token: match[1], malformed: false };
+}
+
+function parseRssBasic(xml) {
+  const entries = [];
+  const feedTitleMatch = /<title>([^<]+)<\/title>/.exec(xml);
+  const feedTitle = feedTitleMatch ? decodeXml(feedTitleMatch[1].trim()) : 'YouTube Channel';
+  const entryRegex = /<entry>([\s\S]*?)<\/entry>/g;
+  let m;
+  while ((m = entryRegex.exec(xml)) !== null) {
+    const block = m[1];
+    const vid = /<yt:videoId>([^<]+)<\/yt:videoId>/.exec(block)?.[1]?.trim();
+    if (!vid || !VIDEO_ID_REGEX.test(vid)) continue;
+    const title = decodeXml(/<title>([^<]*)<\/title>/.exec(block)?.[1]?.trim() || 'YouTube Video');
+    const author = decodeXml(/<author>[\s\S]*?<name>([^<]*)<\/name>[\s\S]*?<\/author>/.exec(block)?.[1]?.trim() || feedTitle);
+    const publishedAt = /<published>([^<]+)<\/published>/.exec(block)?.[1]?.trim() || null;
+    const thumb = /<media:thumbnail[^>]+url="([^"]+)"/.exec(block)?.[1] || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+    const viewsRaw = /<media:statistics[^>]+views="(\d+)"/.exec(block)?.[1];
+    entries.push({
+      videoId: vid,
+      title,
+      channelTitle: author,
+      thumbnailUrl: thumb,
+      publishedAt,
+      viewCount: viewsRaw ? Number(viewsRaw) : null,
+    });
+  }
+  return { feedTitle, entries };
+}
+
+function decodeXml(str) {
+  return str
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
+}
+
+function bestThumbnail(thumbnails, videoId) {
+  return (
+    thumbnails?.maxres?.url ||
+    thumbnails?.high?.url ||
+    thumbnails?.medium?.url ||
+    thumbnails?.default?.url ||
+    (videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : null)
+  );
+}
+
 export function createAppServer({
   fetchImpl = globalThis.fetch,
   env = process.env,
 } = {}) {
   const ttlMs = (Number(env.CACHE_TTL_SECONDS) || 600) * 1000;
   const cache = new TtlCache(ttlMs);
+  const defaultRegion = env.YOUTUBE_REGION_CODE?.trim() || 'US';
 
   const sendJson = (res, status, data, extraHeaders = {}) => {
     const body = JSON.stringify(data);
@@ -64,6 +123,20 @@ export function createAppServer({
       ...extraHeaders,
     });
     res.end(body);
+  };
+
+  const fetchYouTubeApi = async (apiPath, params, { bearerToken, apiKey }) => {
+    const qs = new URLSearchParams(params);
+    if (!bearerToken && apiKey) {
+      qs.set('key', apiKey);
+    }
+    const headers = { 'User-Agent': 'WaveChordBackend/1.0' };
+    if (bearerToken) {
+      headers.Authorization = `Bearer ${bearerToken}`;
+    }
+    const upstream = await fetchImpl(`https://www.googleapis.com/youtube/v3/${apiPath}?${qs.toString()}`, { headers });
+    const payload = await upstream.json();
+    return { ok: upstream.ok, status: upstream.status, payload };
   };
 
   return http.createServer(async (req, res) => {
@@ -86,11 +159,18 @@ export function createAppServer({
         return;
       }
 
+      const { token: bearerToken, malformed: malformedAuth } = extractBearerToken(req);
+      if (malformedAuth) {
+        sendJson(res, 401, { error: 'Invalid Authorization header format. Expected Bearer token.' });
+        return;
+      }
+      const serverApiKey = env.YOUTUBE_DATA_API_KEY?.trim() || null;
+
       if (p === '/' || p === '/health') {
         sendJson(res, 200, {
           service: 'wavechord-backend',
           status: 'ok',
-          youtubeSearchConfigured: Boolean(env.YOUTUBE_DATA_API_KEY?.trim()),
+          youtubeSearchConfigured: Boolean(serverApiKey),
           complianceMode: 'official-public-interfaces-only',
         });
         return;
@@ -101,11 +181,14 @@ export function createAppServer({
           noKeyEndpoints: [
             '/api/youtube/rss',
             '/api/youtube/oembed',
+            '/api/youtube/videos/:id',
+            '/api/youtube/channels/:id',
+            '/api/auth/youtube/status',
             '/api/music/audius/trending',
             '/api/lyrics/search',
           ],
-          optionalApiKeyEndpoints: ['/api/youtube/search'],
-          youtubeSearchConfigured: Boolean(env.YOUTUBE_DATA_API_KEY?.trim()),
+          optionalApiKeyEndpoints: ['/api/youtube/search', '/api/youtube/trending'],
+          youtubeSearchConfigured: Boolean(serverApiKey),
           policy: {
             adStripping: false,
             protectedStreamExtraction: false,
@@ -124,6 +207,45 @@ export function createAppServer({
           buildNote: env.APK_DOWNLOAD_URL?.trim()
             ? 'Hosted APK release configured.'
             : 'Set APK_DOWNLOAD_URL in Render environment variables to point to your GitHub Release APK.',
+        });
+        return;
+      }
+
+      if (p === '/api/auth/youtube/status') {
+        if (!bearerToken) {
+          sendJson(res, 200, {
+            authenticated: false,
+            youtubeAuthorized: false,
+            requiredScope: YOUTUBE_READONLY_SCOPE,
+            serverApiKeyConfigured: Boolean(serverApiKey),
+          });
+          return;
+        }
+        const tokenInfoResp = await fetchImpl(
+          `https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${encodeURIComponent(bearerToken)}`,
+          { headers: { 'User-Agent': 'WaveChordBackend/1.0' } },
+        );
+        if (!tokenInfoResp.ok) {
+          sendJson(res, 401, {
+            authenticated: false,
+            youtubeAuthorized: false,
+            error: 'Google OAuth token is invalid or expired.',
+            serverApiKeyConfigured: Boolean(serverApiKey),
+          });
+          return;
+        }
+        const info = await tokenInfoResp.json();
+        const scopeList = String(info.scope || '')
+          .split(/\s+/)
+          .filter(Boolean);
+        const youtubeAuthorized = scopeList.some((s) => s.includes('youtube'));
+        sendJson(res, 200, {
+          authenticated: true,
+          youtubeAuthorized,
+          scopes: scopeList,
+          expiresInSeconds: Number(info.expires_in) || 0,
+          requiredScope: YOUTUBE_READONLY_SCOPE,
+          serverApiKeyConfigured: Boolean(serverApiKey),
         });
         return;
       }
@@ -167,7 +289,7 @@ export function createAppServer({
 
       if (p === '/api/youtube/oembed') {
         const videoId = reqUrl.searchParams.get('videoId')?.trim();
-        if (!videoId || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+        if (!videoId || !VIDEO_ID_REGEX.test(videoId)) {
           sendJson(res, 400, { error: 'Valid 11-character videoId is required.' });
           return;
         }
@@ -193,11 +315,11 @@ export function createAppServer({
       }
 
       if (p === '/api/youtube/search') {
-        const apiKey = env.YOUTUBE_DATA_API_KEY?.trim();
-        if (!apiKey) {
+        if (!bearerToken && !serverApiKey) {
           sendJson(res, 501, {
             error: 'YOUTUBE_DATA_API_KEY is not configured in Render environment variables.',
             tier: 'PROVIDER_API_KEY_OPTIONAL',
+            fallbackEndpoints: ['/api/youtube/rss', '/api/youtube/oembed'],
           });
           return;
         }
@@ -207,23 +329,257 @@ export function createAppServer({
           return;
         }
         const maxResults = Math.min(Math.max(Number(reqUrl.searchParams.get('maxResults')) || 15, 1), 25);
-        const cacheKey = `ytsearch:${q.toLowerCase()}:${maxResults}`;
-        const cached = cache.get(cacheKey);
-        if (cached) {
-          sendJson(res, 200, cached, { 'X-Cache': 'HIT' });
+        const pageToken = reqUrl.searchParams.get('pageToken')?.trim() || '';
+        const order = reqUrl.searchParams.get('order')?.trim() || 'relevance';
+        const regionCode = reqUrl.searchParams.get('regionCode')?.trim() || defaultRegion;
+
+        const cacheKey = `ytsearch:${q.toLowerCase()}:${maxResults}:${pageToken}:${order}:${regionCode}`;
+        if (!bearerToken) {
+          const cached = cache.get(cacheKey);
+          if (cached) {
+            sendJson(res, 200, cached, { 'X-Cache': 'HIT' });
+            return;
+          }
+        }
+
+        const params = {
+          part: 'snippet',
+          type: 'video',
+          maxResults: String(maxResults),
+          q,
+          order,
+          regionCode,
+        };
+        if (pageToken) params.pageToken = pageToken;
+
+        const searchResp = await fetchYouTubeApi('search', params, { bearerToken, apiKey: serverApiKey });
+        if (!searchResp.ok) {
+          sendJson(res, searchResp.status, searchResp.payload);
           return;
         }
-        const apiUrl =
-          `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=${maxResults}` +
-          `&q=${encodeURIComponent(q)}&key=${encodeURIComponent(apiKey)}`;
-        const upstream = await fetchImpl(apiUrl);
-        const payload = await upstream.json();
-        if (!upstream.ok) {
-          sendJson(res, upstream.status, payload);
+
+        const payload = searchResp.payload;
+        const ids = (payload.items || [])
+          .map((item) => item?.id?.videoId)
+          .filter((id) => typeof id === 'string' && VIDEO_ID_REGEX.test(id));
+
+        if (ids.length > 0) {
+          try {
+            const detailResp = await fetchYouTubeApi(
+              'videos',
+              { part: 'contentDetails,statistics', id: ids.join(',') },
+              { bearerToken, apiKey: serverApiKey },
+            );
+            if (detailResp.ok && Array.isArray(detailResp.payload?.items)) {
+              const byId = new Map(detailResp.payload.items.map((v) => [v.id, v]));
+              payload.items = payload.items.map((item) => {
+                const detail = byId.get(item?.id?.videoId);
+                return detail
+                  ? { ...item, contentDetails: detail.contentDetails, statistics: detail.statistics }
+                  : item;
+              });
+            }
+          } catch {
+            // Keep basic snippet search results if details enrichment fails
+          }
+        }
+
+        if (!bearerToken) {
+          cache.set(cacheKey, payload);
+        }
+        sendJson(res, 200, payload, { 'X-Cache': bearerToken ? 'BYPASS' : 'MISS' });
+        return;
+      }
+
+      if (p === '/api/youtube/trending') {
+        if (!bearerToken && !serverApiKey) {
+          sendJson(res, 501, {
+            error: 'YOUTUBE_DATA_API_KEY is not configured in Render environment variables.',
+            tier: 'PROVIDER_API_KEY_OPTIONAL',
+          });
           return;
         }
-        cache.set(cacheKey, payload);
-        sendJson(res, 200, payload, { 'X-Cache': 'MISS' });
+        const maxResults = Math.min(Math.max(Number(reqUrl.searchParams.get('maxResults')) || 15, 1), 25);
+        const categoryId = reqUrl.searchParams.get('videoCategoryId')?.trim() || '';
+        const pageToken = reqUrl.searchParams.get('pageToken')?.trim() || '';
+        const regionCode = reqUrl.searchParams.get('regionCode')?.trim() || defaultRegion;
+
+        const cacheKey = `yttrending:${regionCode}:${categoryId}:${maxResults}:${pageToken}`;
+        if (!bearerToken) {
+          const cached = cache.get(cacheKey);
+          if (cached) {
+            sendJson(res, 200, cached, { 'X-Cache': 'HIT' });
+            return;
+          }
+        }
+
+        const params = {
+          part: 'snippet,contentDetails,statistics',
+          chart: 'mostPopular',
+          maxResults: String(maxResults),
+          regionCode,
+        };
+        if (categoryId) params.videoCategoryId = categoryId;
+        if (pageToken) params.pageToken = pageToken;
+
+        const trendResp = await fetchYouTubeApi('videos', params, { bearerToken, apiKey: serverApiKey });
+        if (!trendResp.ok) {
+          sendJson(res, trendResp.status, trendResp.payload);
+          return;
+        }
+        if (!bearerToken) {
+          cache.set(cacheKey, trendResp.payload);
+        }
+        sendJson(res, 200, trendResp.payload, { 'X-Cache': bearerToken ? 'BYPASS' : 'MISS' });
+        return;
+      }
+
+      if (p.startsWith('/api/youtube/videos/')) {
+        const videoId = decodeURIComponent(p.slice('/api/youtube/videos/'.length)).trim();
+        if (!VIDEO_ID_REGEX.test(videoId)) {
+          sendJson(res, 400, { error: 'Valid 11-character YouTube video ID is required.' });
+          return;
+        }
+
+        const cacheKey = `ytvideo:${videoId}:${bearerToken ? 'oauth' : serverApiKey ? 'key' : 'oembed'}`;
+        if (!bearerToken) {
+          const cached = cache.get(cacheKey);
+          if (cached) {
+            sendJson(res, 200, cached, { 'X-Cache': 'HIT' });
+            return;
+          }
+        }
+
+        if (bearerToken || serverApiKey) {
+          const apiResp = await fetchYouTubeApi(
+            'videos',
+            { part: 'snippet,contentDetails,statistics', id: videoId },
+            { bearerToken, apiKey: serverApiKey },
+          );
+          if (apiResp.ok && Array.isArray(apiResp.payload?.items) && apiResp.payload.items.length > 0) {
+            const item = apiResp.payload.items[0];
+            const out = {
+              videoId,
+              title: item.snippet?.title || 'YouTube Video',
+              channelId: item.snippet?.channelId || null,
+              channelTitle: item.snippet?.channelTitle || 'YouTube Creator',
+              description: item.snippet?.description || '',
+              thumbnailUrl: bestThumbnail(item.snippet?.thumbnails, videoId),
+              publishedAt: item.snippet?.publishedAt || null,
+              duration: item.contentDetails?.duration || null,
+              hasCaptions: item.contentDetails?.caption === 'true',
+              viewCount: item.statistics?.viewCount ? Number(item.statistics.viewCount) : null,
+              likeCount: item.statistics?.likeCount ? Number(item.statistics.likeCount) : null,
+              authTier: bearerToken ? 'OAUTH_OPTIONAL' : 'PROVIDER_API_KEY_OPTIONAL',
+              source: 'youtube-data-api-v3',
+              items: apiResp.payload.items,
+            };
+            if (!bearerToken) cache.set(cacheKey, out);
+            sendJson(res, 200, out, { 'X-Cache': bearerToken ? 'BYPASS' : 'MISS' });
+            return;
+          }
+        }
+
+        const target = `https://www.youtube.com/watch?v=${videoId}`;
+        const oembedResp = await fetchImpl(
+          `https://www.youtube.com/oembed?url=${encodeURIComponent(target)}&format=json`,
+          { headers: { 'User-Agent': 'WaveChordBackend/1.0' } },
+        );
+        if (!oembedResp.ok) {
+          sendJson(res, oembedResp.status, { error: `Video metadata unavailable (HTTP ${oembedResp.status})` });
+          return;
+        }
+        const oembed = await oembedResp.json();
+        const fallback = {
+          videoId,
+          title: oembed.title || 'YouTube Video',
+          channelId: null,
+          channelTitle: oembed.author_name || 'YouTube Creator',
+          channelUrl: oembed.author_url || null,
+          description: 'Resolved via official YouTube oEmbed interface (No API key required).',
+          thumbnailUrl: oembed.thumbnail_url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          authTier: 'NO_KEY',
+          source: 'oembed',
+          oEmbedAvailable: true,
+        };
+        cache.set(`ytvideo:${videoId}:oembed`, fallback);
+        sendJson(res, 200, fallback, { 'X-Cache': 'MISS' });
+        return;
+      }
+
+      if (p.startsWith('/api/youtube/channels/')) {
+        const channelId = decodeURIComponent(p.slice('/api/youtube/channels/'.length)).trim();
+        if (!CHANNEL_ID_REGEX.test(channelId)) {
+          sendJson(res, 400, { error: 'Valid YouTube channel ID (starting with UC) is required.' });
+          return;
+        }
+
+        const cacheKey = `ytchannel:${channelId}:${bearerToken ? 'oauth' : serverApiKey ? 'key' : 'rss'}`;
+        if (!bearerToken) {
+          const cached = cache.get(cacheKey);
+          if (cached) {
+            sendJson(res, 200, cached, { 'X-Cache': 'HIT' });
+            return;
+          }
+        }
+
+        let rssParsed = null;
+        try {
+          const rssResp = await fetchImpl(
+            `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`,
+            { headers: { 'User-Agent': 'WaveChordBackend/1.0' } },
+          );
+          if (rssResp.ok) {
+            rssParsed = parseRssBasic(await rssResp.text());
+          }
+        } catch {
+          // Optional RSS enrichment
+        }
+
+        if (bearerToken || serverApiKey) {
+          const apiResp = await fetchYouTubeApi(
+            'channels',
+            { part: 'snippet,statistics', id: channelId },
+            { bearerToken, apiKey: serverApiKey },
+          );
+          if (apiResp.ok && Array.isArray(apiResp.payload?.items) && apiResp.payload.items.length > 0) {
+            const ch = apiResp.payload.items[0];
+            const out = {
+              channelId,
+              title: ch.snippet?.title || rssParsed?.feedTitle || channelId,
+              handle: ch.snippet?.customUrl || null,
+              description: ch.snippet?.description || '',
+              thumbnailUrl: bestThumbnail(ch.snippet?.thumbnails, null),
+              subscriberCount: ch.statistics?.subscriberCount ? Number(ch.statistics.subscriberCount) : null,
+              videoCount: ch.statistics?.videoCount ? Number(ch.statistics.videoCount) : null,
+              recentVideos: rssParsed?.entries || [],
+              authTier: bearerToken ? 'OAUTH_OPTIONAL' : 'PROVIDER_API_KEY_OPTIONAL',
+              source: 'youtube-data-api-v3',
+            };
+            if (!bearerToken) cache.set(cacheKey, out);
+            sendJson(res, 200, out, { 'X-Cache': bearerToken ? 'BYPASS' : 'MISS' });
+            return;
+          }
+        }
+
+        if (!rssParsed) {
+          sendJson(res, 404, { error: 'Channel feed unavailable.' });
+          return;
+        }
+        const rssOut = {
+          channelId,
+          title: rssParsed.feedTitle,
+          handle: null,
+          description: 'Channel uploads resolved via official public YouTube Atom RSS (No API key required).',
+          thumbnailUrl: rssParsed.entries[0]?.thumbnailUrl || null,
+          subscriberCount: null,
+          videoCount: null,
+          recentVideos: rssParsed.entries,
+          authTier: 'NO_KEY',
+          source: 'youtube-rss',
+        };
+        cache.set(`ytchannel:${channelId}:rss`, rssOut);
+        sendJson(res, 200, rssOut, { 'X-Cache': 'MISS' });
         return;
       }
 

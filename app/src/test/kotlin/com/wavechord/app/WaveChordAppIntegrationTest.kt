@@ -3,16 +3,26 @@ package com.wavechord.app
 import android.content.Context
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.wavechord.app.data.DiscoverySnapshot
+import com.wavechord.app.data.FeedCategory
 import com.wavechord.app.data.FeedShelf
+import com.wavechord.app.data.UnifiedSearchResult
 import com.wavechord.app.data.WaveChordRepository
 import com.wavechord.app.data.YouTubeSearchCapabilityStatus
+import com.wavechord.app.ui.VideoDetailUiState
+import com.wavechord.app.ui.screens.AccountScreen
 import com.wavechord.app.ui.screens.DiscoverScreen
+import com.wavechord.app.ui.screens.SearchScreen
 import com.wavechord.app.ui.screens.SettingsScreen
+import com.wavechord.app.ui.screens.VideoPlayerScreen
 import com.wavechord.app.ui.theme.WaveChordTheme
 import com.wavechord.core.auth.EncryptedSessionStore
 import com.wavechord.core.auth.GoogleAuthManager
@@ -22,8 +32,10 @@ import com.wavechord.core.database.WaveChordDatabase
 import com.wavechord.core.library.AuthorizedDownloadManager
 import com.wavechord.core.library.LocalMediaScanner
 import com.wavechord.core.model.AppSettingsState
+import com.wavechord.core.model.AuthTier
 import com.wavechord.core.model.MediaSourceKind
 import com.wavechord.core.model.MediaTrack
+import com.wavechord.core.model.VideoDetailModel
 import com.wavechord.core.model.YouTubeFeedSource
 import com.wavechord.core.model.YouTubeFeedType
 import com.wavechord.core.network.AudiusProvider
@@ -34,6 +46,8 @@ import com.wavechord.core.network.MusicBrainzProvider
 import com.wavechord.core.network.YouTubeDataApiProvider
 import com.wavechord.core.network.YouTubeOEmbedProvider
 import com.wavechord.core.network.YouTubeRssFeedProvider
+import com.wavechord.player.youtube.YouTubePlayerController
+import com.wavechord.player.youtube.YouTubePlayerState
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -47,6 +61,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
@@ -111,6 +126,14 @@ class WaveChordAppIntegrationTest {
     }
 
     @Test
+    fun `MainActivity boots cleanly without startup crashes`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertTrue(!activity.isFinishing)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
     fun `repository discovers feeds without API key and distinguishes YouTube search auth tier`() = runTest {
         val base = server.url("").toString().trimEnd('/')
         val http = OkHttpClient()
@@ -132,8 +155,9 @@ class WaveChordAppIntegrationTest {
         )
 
         repo.seedDefaultFeedsIfEmpty()
-        val home = repo.loadDiscoveryHome(forceRefresh = true)
+        val home = repo.loadDiscoveryHome(category = FeedCategory.ALL, forceRefresh = true)
         assertTrue(home.youTubeShelves.isNotEmpty())
+        assertTrue(home.homeFeedVideos.isNotEmpty())
         assertTrue(home.audiusTrending.isNotEmpty())
 
         val search = repo.searchUnified("Tiny Desk")
@@ -146,7 +170,7 @@ class WaveChordAppIntegrationTest {
     }
 
     @Test
-    fun `DiscoverScreen and SettingsScreen render API-key-free badges and providers`() {
+    fun `DiscoverScreen and SettingsScreen render YouTube-style home feed and encryption state`() {
         val sampleVideo = MediaTrack(
             id = "yt:vid12345678",
             title = "Acoustic Session",
@@ -162,12 +186,18 @@ class WaveChordAppIntegrationTest {
         composeRule.setContent {
             WaveChordTheme {
                 DiscoverScreen(
-                    discovery = DiscoverySnapshot(youTubeShelves = listOf(shelf)),
+                    discovery = DiscoverySnapshot(
+                        homeFeedVideos = listOf(sampleVideo),
+                        youTubeShelves = listOf(shelf),
+                    ),
+                    selectedCategory = FeedCategory.ALL,
                     isLoading = false,
                     meteredConnection = false,
                     activeSession = null,
                     favoriteIds = emptySet(),
+                    onSelectCategory = {},
                     onRefresh = {},
+                    onOpenSearch = {},
                     onOpenAuth = {},
                     onOpenYouTubeTarget = {},
                     onSubscribeFeed = {},
@@ -185,6 +215,78 @@ class WaveChordAppIntegrationTest {
         composeRule.onNodeWithText("WaveChord").assertIsDisplayed()
         composeRule.onNodeWithText("No API Key").assertIsDisplayed()
         composeRule.onNodeWithText("Acoustic Session").assertIsDisplayed()
+        composeRule.onNodeWithText("Tech").assertIsDisplayed()
+    }
+
+    @Test
+    fun `SearchScreen renders pagination and AccountScreen renders Google and YouTube auth status`() {
+        val ytItem = MediaTrack(
+            id = "yt:vid12345678",
+            title = "Live Jam",
+            artist = "KEXP",
+            durationMs = 185_000L,
+            sourceKind = MediaSourceKind.YOUTUBE_VIDEO,
+            youtubeVideoId = "vid12345678",
+        )
+        composeRule.setContent {
+            WaveChordTheme {
+                SearchScreen(
+                    query = "kexp",
+                    suggestions = emptyList(),
+                    isSearching = false,
+                    isLoadingMore = false,
+                    result = UnifiedSearchResult(
+                        query = "kexp",
+                        youTubeStatus = YouTubeSearchCapabilityStatus.ReadyViaBackend,
+                        youTubeApiVideos = listOf(ytItem),
+                        youTubeNextPageToken = "NEXT_PAGE",
+                    ),
+                    favoriteIds = emptySet(),
+                    onQueryChange = {},
+                    onSubmitSearch = {},
+                    onLoadMore = {},
+                    onOpenSettingsForAuth = {},
+                    onOpenVideo = {},
+                    onPlayAudioList = { _, _ -> },
+                    onOpenArtist = {},
+                    onOpenAlbum = {},
+                    onToggleFavorite = {},
+                    onAddToPlaylist = {},
+                    onEnqueueNext = {},
+                    onDownloadTrack = {},
+                    contentPadding = PaddingValues(0.dp),
+                )
+            }
+        }
+        composeRule.onNodeWithText("Live Jam").assertIsDisplayed()
+        composeRule.onNodeWithText("Load more YouTube results").assertIsDisplayed()
+    }
+
+    @Test
+    fun `AccountScreen and SettingsScreen display permissions, OAuth actions, and Keystore diagnostics`() {
+        composeRule.setContent {
+            WaveChordTheme {
+                AccountScreen(
+                    authVault = sessionStore.current(),
+                    authBanner = null,
+                    isAuthLoading = false,
+                    vaultDiagnostics = VaultSecurityDiagnostics(usingAndroidKeystore = true),
+                    onSignInWithGoogle = {},
+                    onConnectYouTubeOAuth = {},
+                    onRefreshYouTubeProfile = {},
+                    onSwitchAccount = {},
+                    onLogoutAccount = {},
+                    onLogoutAll = {},
+                    onDismissBanner = {},
+                    onOpenSettings = {},
+                    contentPadding = PaddingValues(0.dp),
+                )
+            }
+        }
+        composeRule.onNodeWithText("Account").assertIsDisplayed()
+        composeRule.onNodeWithText("Google Sign-In").assertIsDisplayed()
+        composeRule.onNodeWithText("YouTube OAuth").assertIsDisplayed()
+        composeRule.onNodeWithText("Permissions & Token Security").assertIsDisplayed()
     }
 
     @Test
@@ -212,5 +314,57 @@ class WaveChordAppIntegrationTest {
         composeRule.onNodeWithText("Settings").assertIsDisplayed()
         composeRule.onNodeWithText("Android Keystore Hardware AES-256-GCM", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Optional Provider Credentials").assertIsDisplayed()
+    }
+
+    @Test
+    fun `VideoPlayerScreen renders title, channel card, and Up Next related videos`() {
+        val related = MediaTrack(
+            id = "yt:rel98765432",
+            title = "Related Performance",
+            artist = "KEXP",
+            sourceKind = MediaSourceKind.YOUTUBE_VIDEO,
+            youtubeVideoId = "rel98765432",
+        )
+        composeRule.setContent {
+            WaveChordTheme {
+                VideoPlayerScreen(
+                    videoId = "vid12345678",
+                    detailState = VideoDetailUiState(
+                        isLoading = false,
+                        detail = VideoDetailModel(
+                            videoId = "vid12345678",
+                            title = "Main Performance",
+                            channelId = "UC4eYXhJI4-7wSWc8UNRwD4A",
+                            channelTitle = "NPR Music",
+                            thumbnailUrl = "https://i.ytimg.com/vi/vid12345678/hqdefault.jpg",
+                            authTierUsed = AuthTier.NO_KEY,
+                        ),
+                    ),
+                    playerState = YouTubePlayerState(videoId = "vid12345678"),
+                    relatedVideos = listOf(related),
+                    favoriteIds = emptySet(),
+                    isChannelSubscribed = false,
+                    controller = YouTubePlayerController(),
+                    isInPipMode = false,
+                    isPipSupported = true,
+                    isFavorite = false,
+                    onBack = {},
+                    onBeforePlaybackStart = {},
+                    onToggleFullscreen = {},
+                    onSetFullscreen = {},
+                    onEnterPip = {},
+                    onOpenChannel = {},
+                    onToggleChannelSubscribe = {},
+                    onOpenRelatedVideo = {},
+                    onToggleFavorite = {},
+                    onAddToPlaylist = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Main Performance").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Up Next"))
+        composeRule.onNodeWithText("Up Next").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Related Performance"))
+        composeRule.onNodeWithText("Related Performance").assertIsDisplayed()
     }
 }

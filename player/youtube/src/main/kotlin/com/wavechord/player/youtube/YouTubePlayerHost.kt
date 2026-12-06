@@ -5,7 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -18,6 +20,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.webkit.WebViewAssetLoader
 
 private class YouTubeJsBridge(
@@ -43,8 +48,11 @@ fun YouTubePlayerHost(
     controller: YouTubePlayerController,
     onBeforePlaybackStart: () -> Unit,
     modifier: Modifier = Modifier,
+    isInPipMode: Boolean = false,
+    onFullscreenRequested: ((Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val webView = remember {
@@ -56,11 +64,30 @@ fun YouTubePlayerHost(
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.setSupportMultipleWindows(false)
+            settings.javaScriptCanOpenWindowsAutomatically = false
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
 
             addJavascriptInterface(YouTubeJsBridge(controller, mainHandler), "WaveChordYtBridge")
+
+            webChromeClient = object : WebChromeClient() {
+                private var customViewCallback: CustomViewCallback? = null
+
+                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                    customViewCallback = callback
+                    onFullscreenRequested?.invoke(true)
+                }
+
+                override fun onHideCustomView() {
+                    customViewCallback?.onCustomViewHidden()
+                    customViewCallback = null
+                    onFullscreenRequested?.invoke(false)
+                }
+            }
 
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(
@@ -82,9 +109,9 @@ fun YouTubePlayerHost(
                         host.endsWith("youtube.com") ||
                         host.endsWith("youtube-nocookie.com") ||
                         host.endsWith("googlevideo.com") ||
-                        host.endsWith("google.com")
+                        host.endsWith("google.com") ||
+                        host.endsWith("ytimg.com")
                     if (!isInternalEmbed) {
-                        // Never allow arbitrary external navigation inside the player WebView
                         runCatching {
                             context.startActivity(
                                 Intent(Intent.ACTION_VIEW, Uri.parse(request.url.toString()))
@@ -117,6 +144,20 @@ fun YouTubePlayerHost(
             controller.detachSink(commandSink)
             webView.stopLoading()
             webView.destroy()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, webView, isInPipMode) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> if (!isInPipMode) webView.onPause()
+                Lifecycle.Event.ON_RESUME -> webView.onResume()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 

@@ -24,6 +24,8 @@ data class YouTubePlayerState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val playbackRate: Float = 1.0f,
+    val volume: Int = 100,
+    val isMuted: Boolean = false,
     val currentQuality: String = "auto",
     val availableQualities: List<String> = emptyList(),
     val captionsAvailable: Boolean = false,
@@ -33,6 +35,10 @@ data class YouTubePlayerState(
     val errorMessage: String? = null,
 ) {
     val isPlaying: Boolean get() = status == YouTubePlaybackStatus.PLAYING
+    val isBufferingOrLoading: Boolean
+        get() = status == YouTubePlaybackStatus.IDLE ||
+            status == YouTubePlaybackStatus.UNSTARTED ||
+            status == YouTubePlaybackStatus.BUFFERING
 }
 
 interface YouTubeCommandSink {
@@ -111,6 +117,23 @@ class YouTubePlayerController {
         sink?.evaluateJs("window.wavechordPlayer && window.wavechordPlayer.setPlaybackRate($clamped);")
     }
 
+    fun setVolume(volumePercent: Int) {
+        val clamped = volumePercent.coerceIn(0, 100)
+        _state.update { it.copy(volume = clamped, isMuted = clamped == 0) }
+        sink?.evaluateJs("window.wavechordPlayer && window.wavechordPlayer.setVolume($clamped);")
+    }
+
+    fun toggleMute() {
+        val nextMuted = !_state.value.isMuted
+        _state.update { it.copy(isMuted = nextMuted) }
+        sink?.evaluateJs("window.wavechordPlayer && window.wavechordPlayer.setMuted($nextMuted);")
+    }
+
+    fun retry() {
+        val vid = _state.value.videoId ?: pendingVideoId ?: return
+        loadVideo(vid, _state.value.positionMs)
+    }
+
     fun setCaptionsEnabled(enabled: Boolean, languageCode: String? = null) {
         _state.update { it.copy(captionsEnabled = enabled) }
         val langArg = if (!languageCode.isNullOrBlank()) {
@@ -144,13 +167,19 @@ class YouTubePlayerController {
                 val rate = obj.optDouble("playbackRate", _state.value.playbackRate.toDouble()).toFloat()
                 val quality = obj.optString("currentQuality").takeIf { it.isNotBlank() }
                     ?: _state.value.currentQuality
+                val vol = if (obj.has("volume")) obj.optInt("volume", _state.value.volume).coerceIn(0, 100) else _state.value.volume
+                val muted = if (obj.has("isMuted")) obj.optBoolean("isMuted", _state.value.isMuted) else _state.value.isMuted
                 _state.update {
                     it.copy(
                         status = status,
                         positionMs = posMs,
                         durationMs = if (durMs > 0L) durMs else it.durationMs,
                         playbackRate = rate,
+                        volume = vol,
+                        isMuted = muted,
                         currentQuality = quality,
+                        errorCode = if (status == YouTubePlaybackStatus.PLAYING) null else it.errorCode,
+                        errorMessage = if (status == YouTubePlaybackStatus.PLAYING) null else it.errorMessage,
                     )
                 }
             }

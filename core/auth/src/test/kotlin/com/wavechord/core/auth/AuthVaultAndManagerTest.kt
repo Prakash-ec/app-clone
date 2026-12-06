@@ -116,4 +116,47 @@ class AuthVaultAndManagerTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun `GoogleAuthManager fetches YouTube channel profile and reports 403 permission denied cleanly`() = runTest {
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"items":[{"id":"UC_my_channel_123456","snippet":{"title":"WaveChord Creator","customUrl":"@wavechord"},"statistics":{"subscriberCount":"1500"}}]}"""),
+        )
+        server.enqueue(MockResponse().setResponseCode(403))
+        server.start()
+
+        try {
+            val session = AccountSession(
+                sessionId = "s_yt",
+                email = "creator@example.com",
+                displayName = "Creator",
+                accessToken = "valid_tok",
+                refreshToken = "refresh_tok",
+                oauthExpiresAtMs = System.currentTimeMillis() + 3_600_000L,
+                scopes = listOf(GoogleAuthManager.YOUTUBE_READONLY_SCOPE),
+                authMethod = AuthMethod.OAUTH_PKCE,
+            )
+            store.upsertAndActivate(session)
+
+            val authManager = GoogleAuthManager(
+                context = context,
+                sessionStore = store,
+                youtubeChannelsUrl = server.url("/youtube/v3/channels").toString(),
+            )
+
+            val okRes = authManager.refreshAuthorizedYouTubeProfile()
+            assertTrue(okRes is com.wavechord.core.model.AuthResult.Success)
+            assertEquals("WaveChord Creator", (okRes as com.wavechord.core.model.AuthResult.Success).session.youtubeChannelTitle)
+            assertEquals(1500L, okRes.session.youtubeSubscriberCount)
+
+            val deniedRes = authManager.refreshAuthorizedYouTubeProfile()
+            assertTrue(deniedRes is com.wavechord.core.model.AuthResult.Failure)
+            assertTrue((deniedRes as com.wavechord.core.model.AuthResult.Failure).userMessage.contains("403"))
+        } finally {
+            server.shutdown()
+        }
+    }
 }

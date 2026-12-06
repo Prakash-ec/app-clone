@@ -20,6 +20,11 @@ data class AccountSession(
     val oauthExpiresAtMs: Long = 0L,
     val scopes: List<String> = emptyList(),
     val authMethod: AuthMethod,
+    val youtubeChannelId: String? = null,
+    val youtubeChannelTitle: String? = null,
+    val youtubeChannelHandle: String? = null,
+    val youtubeChannelAvatarUrl: String? = null,
+    val youtubeSubscriberCount: Long? = null,
 ) {
     val hasYouTubeOAuth: Boolean
         get() = !accessToken.isNullOrBlank() &&

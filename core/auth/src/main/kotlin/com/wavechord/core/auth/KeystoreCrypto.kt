@@ -24,7 +24,12 @@ class AndroidKeystoreCipher(
 ) : SecretCipher {
 
     override val isHardwareKeystoreBacked: Boolean
-        get() = runCatching { loadOrCreateKey(); true }.getOrDefault(false)
+        get() = try {
+            loadOrCreateKey()
+            true
+        } catch (_: Throwable) {
+            false
+        }
 
     @Synchronized
     override fun encrypt(plaintext: ByteArray): ByteArray {

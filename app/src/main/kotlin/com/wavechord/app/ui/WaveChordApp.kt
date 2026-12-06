@@ -3,17 +3,16 @@ package com.wavechord.app.ui
 import android.app.Activity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
@@ -44,6 +43,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.wavechord.app.ui.components.AddToPlaylistDialog
 import com.wavechord.app.ui.components.FrostedMiniPlayerBar
+import com.wavechord.app.ui.screens.AccountScreen
 import com.wavechord.app.ui.screens.AlbumDetailScreen
 import com.wavechord.app.ui.screens.ArtistDetailScreen
 import com.wavechord.app.ui.screens.AuthAccountSheet
@@ -60,22 +60,18 @@ import com.wavechord.app.ui.theme.WaveChordPalette
 import com.wavechord.app.ui.theme.WaveChordTheme
 import com.wavechord.app.ui.theme.extractPaletteAccentColor
 import com.wavechord.core.model.MediaTrack
-import com.wavechord.core.model.YouTubeUrlParser
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.hazeSource
 import java.net.URLDecoder
 import java.net.URLEncoder
 
 enum class TopTab(val route: String, val label: String, val icon: ImageVector) {
-    DISCOVER("discover", "Discover", Icons.Rounded.Explore),
+    DISCOVER("discover", "Home", Icons.Rounded.Home),
     SEARCH("search", "Search", Icons.Rounded.Search),
     LIBRARY("library", "Library", Icons.Rounded.LibraryMusic),
     PLAYLISTS("playlists", "Playlists", Icons.Rounded.QueueMusic),
-    SETTINGS("settings", "Settings", Icons.Rounded.Settings),
+    ACCOUNT("account", "Account", Icons.Rounded.AccountCircle),
 }
+
+private const val ROUTE_SETTINGS = "settings"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,10 +94,13 @@ fun WaveChordApp(
     val settings by viewModel.settings.collectAsState()
     val authVault by viewModel.authVault.collectAsState()
     val meteredConnection by viewModel.meteredConnection.collectAsState()
+    val selectedCategory by viewModel.selectedCategory.collectAsState()
     val discovery by viewModel.discovery.collectAsState()
     val isDiscoveryLoading by viewModel.isDiscoveryLoading.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
+    val searchSuggestions by viewModel.searchSuggestions.collectAsState()
     val isSearching by viewModel.isSearching.collectAsState()
+    val isLoadingMoreSearch by viewModel.isLoadingMoreSearch.collectAsState()
     val searchResult by viewModel.searchResult.collectAsState()
     val subscribedFeeds by viewModel.subscribedFeeds.collectAsState()
     val localTracks by viewModel.localTracks.collectAsState()
@@ -113,6 +112,7 @@ fun WaveChordApp(
     val musicState by viewModel.musicPlayerState.collectAsState()
     val ytState by viewModel.youTubePlayerState.collectAsState()
     val videoDetail by viewModel.videoDetail.collectAsState()
+    val relatedVideos by viewModel.relatedVideos.collectAsState()
     val channelDetail by viewModel.channelDetail.collectAsState()
     val artistDetail by viewModel.artistDetail.collectAsState()
     val albumDetail by viewModel.albumDetail.collectAsState()
@@ -121,6 +121,7 @@ fun WaveChordApp(
     val activeEngine by viewModel.activeEngine.collectAsState()
     val statusMessage by viewModel.statusMessage.collectAsState()
     val authBanner by viewModel.authBanner.collectAsState()
+    val isAuthLoading by viewModel.isAuthLoading.collectAsState()
 
     var showNowPlaying by remember { mutableStateOf(false) }
     var showAuthSheet by remember { mutableStateOf(false) }
@@ -158,13 +159,17 @@ fun WaveChordApp(
         }
     }
 
-    val hazeState = remember { HazeState() }
-
     val navigateToVideo: (MediaTrack) -> Unit = { track ->
         val vid = track.youtubeVideoId
         if (!vid.isNullOrBlank()) {
             viewModel.openYouTubeVideo(track)
-            navController.navigate("video/$vid")
+            if (currentRoute.startsWith("video/")) {
+                navController.navigate("video/$vid") {
+                    popUpTo("video/{videoId}") { inclusive = true }
+                }
+            } else {
+                navController.navigate("video/$vid")
+            }
         }
     }
 
@@ -191,6 +196,14 @@ fun WaveChordApp(
         navController.navigate("album/$enc")
     }
 
+    val navigateToTab: (TopTab) -> Unit = { tab ->
+        navController.navigate(tab.route) {
+            popUpTo(TopTab.DISCOVER.route) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     val activeSession = authVault.sessions.firstOrNull { it.sessionId == authVault.activeSessionId }
 
     WaveChordTheme(dynamicAccent = dynamicAccent) {
@@ -211,7 +224,6 @@ fun WaveChordApp(
                                 videoChannel = videoDetail.detail?.channelTitle,
                                 videoArtUrl = videoDetail.detail?.thumbnailUrl,
                                 isVideoPlaying = ytState.isPlaying,
-                                hazeState = hazeState,
                                 onExpand = {
                                     if (activeEngine == ActiveEngineKind.YOUTUBE_VIDEO) {
                                         val vid = videoDetail.detail?.videoId ?: ytState.videoId
@@ -233,34 +245,22 @@ fun WaveChordApp(
                             )
                         }
 
+                        HorizontalDivider(thickness = 0.5.dp, color = WaveChordPalette.HairlineBorder)
                         NavigationBar(
-                            containerColor = WaveChordPalette.GlassSurface.copy(alpha = 0.80f),
-                            modifier = Modifier.hazeEffect(
-                                state = hazeState,
-                                style = HazeStyle(
-                                    backgroundColor = WaveChordPalette.GlassSurface.copy(alpha = 0.82f),
-                                    tint = HazeTint(WaveChordPalette.GlassSurface.copy(alpha = 0.6f)),
-                                    blurRadius = 22.dp,
-                                ),
-                            ),
+                            containerColor = WaveChordPalette.ObsidianCanvas,
                         ) {
                             TopTab.entries.forEach { tab ->
-                                val selected = currentRoute == tab.route
+                                val selected = currentRoute == tab.route ||
+                                    (tab == TopTab.ACCOUNT && currentRoute == ROUTE_SETTINGS)
                                 NavigationBarItem(
                                     selected = selected,
-                                    onClick = {
-                                        navController.navigate(tab.route) {
-                                            popUpTo(TopTab.DISCOVER.route) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
+                                    onClick = { navigateToTab(tab) },
                                     icon = { Icon(tab.icon, contentDescription = tab.label) },
                                     label = { Text(tab.label) },
                                     colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = WaveChordPalette.ResonanceCyan,
-                                        selectedTextColor = WaveChordPalette.ResonanceCyan,
-                                        indicatorColor = WaveChordPalette.ResonanceCyan.copy(alpha = 0.16f),
+                                        selectedIconColor = WaveChordPalette.InkPrimary,
+                                        selectedTextColor = WaveChordPalette.InkPrimary,
+                                        indicatorColor = WaveChordPalette.GlassSurface,
                                         unselectedIconColor = WaveChordPalette.InkMuted,
                                         unselectedTextColor = WaveChordPalette.InkMuted,
                                     ),
@@ -271,11 +271,7 @@ fun WaveChordApp(
                 }
             },
         ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeSource(state = hazeState),
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 NavHost(
                     navController = navController,
                     startDestination = TopTab.DISCOVER.route,
@@ -284,12 +280,15 @@ fun WaveChordApp(
                     composable(TopTab.DISCOVER.route) {
                         DiscoverScreen(
                             discovery = discovery,
+                            selectedCategory = selectedCategory,
                             isLoading = isDiscoveryLoading,
                             meteredConnection = meteredConnection,
                             activeSession = activeSession,
                             favoriteIds = favoriteIds,
+                            onSelectCategory = { viewModel.selectCategory(it) },
                             onRefresh = { viewModel.refreshDiscovery(force = true) },
-                            onOpenAuth = { showAuthSheet = true },
+                            onOpenSearch = { navigateToTab(TopTab.SEARCH) },
+                            onOpenAuth = { navigateToTab(TopTab.ACCOUNT) },
                             onOpenYouTubeTarget = navigateToVideoId,
                             onSubscribeFeed = { viewModel.subscribeYouTubeFeed(it) },
                             onOpenVideo = navigateToVideo,
@@ -309,12 +308,15 @@ fun WaveChordApp(
                     composable(TopTab.SEARCH.route) {
                         SearchScreen(
                             query = searchQuery,
+                            suggestions = searchSuggestions,
                             isSearching = isSearching,
+                            isLoadingMore = isLoadingMoreSearch,
                             result = searchResult,
                             favoriteIds = favoriteIds,
                             onQueryChange = { viewModel.updateSearchQuery(it) },
                             onSubmitSearch = { viewModel.submitSearch(it) },
-                            onOpenSettingsForAuth = { navController.navigate(TopTab.SETTINGS.route) },
+                            onLoadMore = { viewModel.loadMoreSearchResults() },
+                            onOpenSettingsForAuth = { navigateToTab(TopTab.ACCOUNT) },
                             onOpenVideo = navigateToVideo,
                             onPlayAudioList = { list, idx ->
                                 viewModel.playAudioTracks(list, idx)
@@ -372,7 +374,27 @@ fun WaveChordApp(
                         )
                     }
 
-                    composable(TopTab.SETTINGS.route) {
+                    composable(TopTab.ACCOUNT.route) {
+                        AccountScreen(
+                            authVault = authVault,
+                            authBanner = authBanner,
+                            isAuthLoading = isAuthLoading,
+                            vaultDiagnostics = viewModel.vaultDiagnostics,
+                            onSignInWithGoogle = {
+                                activity?.let { viewModel.signInWithCredentialManager(it) }
+                            },
+                            onConnectYouTubeOAuth = onLaunchYouTubeOAuth,
+                            onRefreshYouTubeProfile = { viewModel.refreshYouTubeChannelProfile() },
+                            onSwitchAccount = { viewModel.switchAccount(it) },
+                            onLogoutAccount = { viewModel.logoutAccount(it) },
+                            onLogoutAll = { viewModel.logoutAllAccounts() },
+                            onDismissBanner = { viewModel.clearAuthBanner() },
+                            onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
+                            contentPadding = innerPadding,
+                        )
+                    }
+
+                    composable(ROUTE_SETTINGS) {
                         SettingsScreen(
                             settings = settings,
                             authVault = authVault,
@@ -396,10 +418,16 @@ fun WaveChordApp(
                         arguments = listOf(navArgument("videoId") { type = NavType.StringType }),
                     ) { entry ->
                         val vid = entry.arguments?.getString("videoId").orEmpty()
+                        val channelId = videoDetail.detail?.channelId
+                        val isSubscribed = !channelId.isNullOrBlank() &&
+                            subscribedFeeds.any { it.youtubeId == channelId }
                         VideoPlayerScreen(
                             videoId = vid,
                             detailState = videoDetail,
                             playerState = ytState,
+                            relatedVideos = relatedVideos,
+                            favoriteIds = favoriteIds,
+                            isChannelSubscribed = isSubscribed,
                             controller = viewModel.youTubePlayerController,
                             isInPipMode = isInPipMode,
                             isPipSupported = isPipSupported,
@@ -415,8 +443,18 @@ fun WaveChordApp(
                                 viewModel.setVideoFullscreen(nextFs)
                                 onFullscreenChanged(nextFs)
                             },
+                            onSetFullscreen = { fs ->
+                                viewModel.setVideoFullscreen(fs)
+                                onFullscreenChanged(fs)
+                            },
                             onEnterPip = onEnterPip,
                             onOpenChannel = navigateToChannel,
+                            onToggleChannelSubscribe = { cid ->
+                                val existing = subscribedFeeds.firstOrNull { it.youtubeId == cid }
+                                if (existing != null) viewModel.removeFeed(existing.id)
+                                else viewModel.subscribeYouTubeFeed(cid)
+                            },
+                            onOpenRelatedVideo = navigateToVideo,
                             onToggleFavorite = { viewModel.toggleFavorite(it) },
                             onAddToPlaylist = { playlistTargetTrack = it },
                         )

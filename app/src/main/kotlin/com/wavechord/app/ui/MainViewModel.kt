@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.wavechord.app.AppContainer
 import com.wavechord.app.data.DiscoverySnapshot
+import com.wavechord.app.data.FeedCategory
 import com.wavechord.app.data.UnifiedSearchResult
 import com.wavechord.core.auth.AuthVaultSnapshot
 import com.wavechord.core.auth.VaultSecurityDiagnostics
@@ -87,6 +88,9 @@ class MainViewModel(
     private val _activeEngine = MutableStateFlow(ActiveEngineKind.NONE)
     val activeEngine: StateFlow<ActiveEngineKind> = _activeEngine.asStateFlow()
 
+    private val _selectedCategory = MutableStateFlow(FeedCategory.ALL)
+    val selectedCategory: StateFlow<FeedCategory> = _selectedCategory.asStateFlow()
+
     private val _discovery = MutableStateFlow(DiscoverySnapshot())
     val discovery: StateFlow<DiscoverySnapshot> = _discovery.asStateFlow()
 
@@ -96,14 +100,23 @@ class MainViewModel(
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
+    private val _searchSuggestions = MutableStateFlow<List<String>>(emptyList())
+    val searchSuggestions: StateFlow<List<String>> = _searchSuggestions.asStateFlow()
+
     private val _isSearching = MutableStateFlow(false)
     val isSearching: StateFlow<Boolean> = _isSearching.asStateFlow()
+
+    private val _isLoadingMoreSearch = MutableStateFlow(false)
+    val isLoadingMoreSearch: StateFlow<Boolean> = _isLoadingMoreSearch.asStateFlow()
 
     private val _searchResult = MutableStateFlow<UnifiedSearchResult?>(null)
     val searchResult: StateFlow<UnifiedSearchResult?> = _searchResult.asStateFlow()
 
     private val _videoDetail = MutableStateFlow(VideoDetailUiState())
     val videoDetail: StateFlow<VideoDetailUiState> = _videoDetail.asStateFlow()
+
+    private val _relatedVideos = MutableStateFlow<List<MediaTrack>>(emptyList())
+    val relatedVideos: StateFlow<List<MediaTrack>> = _relatedVideos.asStateFlow()
 
     private val _channelDetail = MutableStateFlow<Result<ChannelDetailModel>?>(null)
     val channelDetail: StateFlow<Result<ChannelDetailModel>?> = _channelDetail.asStateFlow()
@@ -125,6 +138,9 @@ class MainViewModel(
 
     private val _authBanner = MutableStateFlow<String?>(null)
     val authBanner: StateFlow<String?> = _authBanner.asStateFlow()
+
+    private val _isAuthLoading = MutableStateFlow(false)
+    val isAuthLoading: StateFlow<Boolean> = _isAuthLoading.asStateFlow()
 
     private var lastLyricsTrackId: String? = null
 
@@ -156,10 +172,17 @@ class MainViewModel(
         _authBanner.value = null
     }
 
+    fun selectCategory(category: FeedCategory) {
+        if (_selectedCategory.value == category && _discovery.value.homeFeedVideos.isNotEmpty()) return
+        _selectedCategory.value = category
+        refreshDiscovery(force = false)
+    }
+
     fun refreshDiscovery(force: Boolean = true) {
+        val cat = _selectedCategory.value
         viewModelScope.launch {
             _isDiscoveryLoading.value = true
-            _discovery.value = repo.loadDiscoveryHome(forceRefresh = force)
+            _discovery.value = repo.loadDiscoveryHome(category = cat, forceRefresh = force)
             _isDiscoveryLoading.value = false
         }
     }
@@ -188,6 +211,9 @@ class MainViewModel(
 
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
+        viewModelScope.launch {
+            _searchSuggestions.value = repo.searchSuggestions(query)
+        }
     }
 
     fun submitSearch(query: String = _searchQuery.value) {
@@ -197,13 +223,44 @@ class MainViewModel(
         viewModelScope.launch {
             _isSearching.value = true
             _searchResult.value = repo.searchUnified(q)
+            _searchSuggestions.value = emptyList()
             _isSearching.value = false
+        }
+    }
+
+    fun loadMoreSearchResults() {
+        val cur = _searchResult.value ?: return
+        val token = cur.youTubeNextPageToken ?: return
+        if (_isLoadingMoreSearch.value) return
+        viewModelScope.launch {
+            _isLoadingMoreSearch.value = true
+            val res = repo.loadMoreYouTubeSearch(cur.query, token)
+            res.fold(
+                onSuccess = { page ->
+                    _searchResult.update { existing ->
+                        if (existing == null) null
+                        else existing.copy(
+                            youTubeApiVideos = (existing.youTubeApiVideos + page.items).distinctBy { it.youtubeVideoId ?: it.id },
+                            youTubeNextPageToken = page.nextPageToken,
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _statusMessage.value = err.message ?: "Unable to load more results"
+                },
+            )
+            _isLoadingMoreSearch.value = false
         }
     }
 
     fun openYouTubeVideo(track: MediaTrack) {
         val vid = track.youtubeVideoId ?: return
-        openYouTubeVideoById(vid, initialTitle = track.title, initialChannel = track.channelTitle ?: track.artist)
+        openYouTubeVideoById(
+            videoId = vid,
+            initialTitle = track.title,
+            initialChannel = track.channelTitle ?: track.artist,
+            initialChannelId = track.channelId,
+        )
         viewModelScope.launch {
             repo.recordPlayed(track)
         }
@@ -213,6 +270,7 @@ class MainViewModel(
         videoId: String,
         initialTitle: String? = null,
         initialChannel: String? = null,
+        initialChannelId: String? = null,
     ) {
         // Policy guard: stop Media3 music engine cleanly before starting YouTube IFrame player
         playbackController.pauseIfActive()
@@ -223,6 +281,7 @@ class MainViewModel(
                 VideoDetailModel(
                     videoId = videoId,
                     title = initialTitle,
+                    channelId = initialChannelId,
                     channelTitle = initialChannel ?: "YouTube",
                     thumbnailUrl = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
                     authTierUsed = com.wavechord.core.model.AuthTier.NO_KEY,
@@ -232,10 +291,22 @@ class MainViewModel(
             },
         )
         viewModelScope.launch {
+            _relatedVideos.value = repo.relatedVideosFor(
+                videoId = videoId,
+                channelId = initialChannelId,
+                discoveryVideos = _discovery.value.homeFeedVideos,
+            )
+        }
+        viewModelScope.launch {
             val res = repo.resolveVideoDetail(videoId)
             res.fold(
                 onSuccess = { detail ->
                     _videoDetail.update { it.copy(isLoading = false, detail = detail, error = null) }
+                    _relatedVideos.value = repo.relatedVideosFor(
+                        videoId = videoId,
+                        channelId = detail.channelId,
+                        discoveryVideos = _discovery.value.homeFeedVideos,
+                    )
                     repo.recordPlayed(
                         MediaTrack(
                             id = "yt:$videoId",
@@ -492,9 +563,14 @@ class MainViewModel(
         _statusMessage.value = "Credentials saved to encrypted Keystore vault."
     }
 
+    fun reportAuthMessage(message: String) {
+        _authBanner.value = message
+    }
+
     // Auth flows
     fun signInWithCredentialManager(activity: Activity) {
         viewModelScope.launch {
+            _isAuthLoading.value = true
             when (val res = authManager.signInWithCredentialManager(activity)) {
                 is AuthResult.Success -> {
                     _authBanner.value = "Signed in as ${res.session.displayName} (${res.session.email})"
@@ -503,11 +579,13 @@ class MainViewModel(
                 is AuthResult.Cancelled -> _authBanner.value = "Google Sign-In cancelled."
                 is AuthResult.Failure -> _authBanner.value = res.userMessage
             }
+            _isAuthLoading.value = false
         }
     }
 
     fun handleYouTubeOAuthResult(data: Intent?) {
         viewModelScope.launch {
+            _isAuthLoading.value = true
             when (val res = authManager.handleOAuthActivityResult(data)) {
                 is AuthResult.Success -> {
                     _authBanner.value = "YouTube OAuth connected for ${res.session.email}"
@@ -516,6 +594,24 @@ class MainViewModel(
                 is AuthResult.Cancelled -> _authBanner.value = "YouTube OAuth cancelled."
                 is AuthResult.Failure -> _authBanner.value = res.userMessage
             }
+            _isAuthLoading.value = false
+        }
+    }
+
+    fun refreshYouTubeChannelProfile() {
+        viewModelScope.launch {
+            _isAuthLoading.value = true
+            when (val res = authManager.refreshAuthorizedYouTubeProfile()) {
+                is AuthResult.Success -> {
+                    _authBanner.value = res.session.youtubeChannelTitle?.let {
+                        "Verified YouTube channel: $it"
+                    } ?: "YouTube authorization verified."
+                }
+                is AuthResult.NeedsConfiguration -> _authBanner.value = res.message
+                is AuthResult.Cancelled -> Unit
+                is AuthResult.Failure -> _authBanner.value = res.userMessage
+            }
+            _isAuthLoading.value = false
         }
     }
 

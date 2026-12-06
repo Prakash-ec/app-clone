@@ -42,6 +42,7 @@ class GoogleAuthManager(
     private val defaultServerClientId: String = "",
     private val defaultOAuthAndroidClientId: String = "",
     private val tokenEndpointUrl: String = GOOGLE_TOKEN_ENDPOINT,
+    private val youtubeChannelsUrl: String = GOOGLE_YOUTUBE_CHANNELS_ENDPOINT,
 ) {
     private val credentialManager by lazy { CredentialManager.create(context) }
 
@@ -199,24 +200,70 @@ class GoogleAuthManager(
         val expiresAt = tokenResp.accessTokenExpirationTime ?: (System.currentTimeMillis() + 3_500_000L)
 
         val userInfo = fetchGoogleUserInfo(accessToken)
-        val email = userInfo.email ?: sessionStore.activeSession()?.email ?: "youtube-user@google"
-        val displayName = userInfo.name ?: sessionStore.activeSession()?.displayName ?: email.substringBefore('@')
-        val avatar = userInfo.picture ?: sessionStore.activeSession()?.avatarUrl
+        val existing = sessionStore.activeSession()
+        val email = userInfo.email ?: existing?.email ?: "youtube-user@google"
+        val displayName = userInfo.name ?: existing?.displayName ?: email.substringBefore('@')
+        val avatar = userInfo.picture ?: existing?.avatarUrl
+        val channelMeta = fetchYouTubeChannelMeta(accessToken).getOrNull()
 
         val session = AccountSession(
             sessionId = sha256(email.lowercase()),
             email = email,
             displayName = displayName,
             avatarUrl = avatar,
-            idToken = tokenResp.idToken,
+            idToken = tokenResp.idToken ?: existing?.idToken,
             accessToken = accessToken,
-            refreshToken = tokenResp.refreshToken,
+            refreshToken = tokenResp.refreshToken ?: existing?.refreshToken,
             oauthExpiresAtMs = expiresAt,
             scopes = listOf("openid", "email", "profile", YOUTUBE_READONLY_SCOPE),
             authMethod = AuthMethod.OAUTH_PKCE,
+            youtubeChannelId = channelMeta?.channelId,
+            youtubeChannelTitle = channelMeta?.title,
+            youtubeChannelHandle = channelMeta?.handle,
+            youtubeChannelAvatarUrl = channelMeta?.avatarUrl,
+            youtubeSubscriberCount = channelMeta?.subscriberCount,
         )
         sessionStore.upsertAndActivate(session)
         return AuthResult.Success(session)
+    }
+
+    /**
+     * Fetches or refreshes the authorized user's YouTube channel identity using `youtube.readonly`.
+     * Clearly reports permission denied (403) or expired/revoked tokens (401).
+     */
+    suspend fun refreshAuthorizedYouTubeProfile(): AuthResult {
+        val active = sessionStore.activeSession()
+            ?: return AuthResult.Failure("Sign in with Google first to view your YouTube channel.")
+        if (!active.hasYouTubeOAuth) {
+            return AuthResult.NeedsConfiguration(
+                "YouTube account access has not been granted yet. Tap Connect YouTube OAuth to authorize youtube.readonly.",
+            )
+        }
+        val token = ensureValidYouTubeAccessToken()
+            ?: return AuthResult.Failure(
+                userMessage = "Your YouTube authorization expired. Please reconnect YouTube OAuth.",
+                technicalDetails = "token_expired",
+            )
+
+        return fetchYouTubeChannelMeta(token).fold(
+            onSuccess = { meta ->
+                val updated = active.copy(
+                    youtubeChannelId = meta.channelId,
+                    youtubeChannelTitle = meta.title,
+                    youtubeChannelHandle = meta.handle,
+                    youtubeChannelAvatarUrl = meta.avatarUrl,
+                    youtubeSubscriberCount = meta.subscriberCount,
+                )
+                sessionStore.upsertAndActivate(updated)
+                AuthResult.Success(updated)
+            },
+            onFailure = { err ->
+                AuthResult.Failure(
+                    userMessage = err.message ?: "Unable to read YouTube channel information.",
+                    technicalDetails = err.javaClass.simpleName,
+                )
+            },
+        )
     }
 
     /**
@@ -275,6 +322,55 @@ class GoogleAuthManager(
     }
 
     private data class UserInfo(val email: String?, val name: String?, val picture: String?)
+    private data class YouTubeChannelMeta(
+        val channelId: String?,
+        val title: String?,
+        val handle: String?,
+        val avatarUrl: String?,
+        val subscriberCount: Long?,
+    )
+
+    private suspend fun fetchYouTubeChannelMeta(accessToken: String): Result<YouTubeChannelMeta> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url = "$youtubeChannelsUrl?part=snippet,statistics&mine=true"
+                val req = Request.Builder()
+                    .url(url)
+                    .header("Authorization", "Bearer $accessToken")
+                    .build()
+                httpClient.newCall(req).execute().use { resp ->
+                    if (resp.code == 401) {
+                        error("YouTube authorization expired (HTTP 401). Please reconnect your YouTube account.")
+                    }
+                    if (resp.code == 403) {
+                        error("YouTube permission was denied or the YouTube Data API v3 is not enabled for this OAuth client (HTTP 403).")
+                    }
+                    check(resp.isSuccessful) { "YouTube channel request failed (HTTP ${resp.code})." }
+                    val obj = JSONObject(resp.body?.string().orEmpty())
+                    val item = obj.optJSONArray("items")?.optJSONObject(0)
+                        ?: return@runCatching YouTubeChannelMeta(
+                            channelId = null,
+                            title = "No YouTube channel on this Google account",
+                            handle = null,
+                            avatarUrl = null,
+                            subscriberCount = null,
+                        )
+                    val snippet = item.optJSONObject("snippet") ?: JSONObject()
+                    val stats = item.optJSONObject("statistics") ?: JSONObject()
+                    val avatar = snippet.optJSONObject("thumbnails")
+                        ?.optJSONObject("high")?.optString("url")?.takeIf { it.isNotBlank() }
+                        ?: snippet.optJSONObject("thumbnails")
+                            ?.optJSONObject("default")?.optString("url")?.takeIf { it.isNotBlank() }
+                    YouTubeChannelMeta(
+                        channelId = item.optString("id").takeIf { it.isNotBlank() },
+                        title = snippet.optString("title").takeIf { it.isNotBlank() },
+                        handle = snippet.optString("customUrl").takeIf { it.isNotBlank() },
+                        avatarUrl = avatar,
+                        subscriberCount = stats.optString("subscriberCount").toLongOrNull(),
+                    )
+                }
+            }
+        }
 
     private suspend fun fetchGoogleUserInfo(accessToken: String): UserInfo = withContext(Dispatchers.IO) {
         runCatching {
@@ -300,6 +396,7 @@ class GoogleAuthManager(
         private const val GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
         private const val GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
         private const val GOOGLE_USERINFO_ENDPOINT = "https://openidconnect.googleapis.com/v1/userinfo"
+        private const val GOOGLE_YOUTUBE_CHANNELS_ENDPOINT = "https://www.googleapis.com/youtube/v3/channels"
 
         fun sha256(value: String): String {
             val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))

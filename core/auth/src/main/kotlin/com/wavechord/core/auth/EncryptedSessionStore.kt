@@ -160,13 +160,13 @@ class EncryptedSessionStore(
 
     private fun loadInitial(): AuthVaultSnapshot {
         if (!vaultFile.exists()) return AuthVaultSnapshot()
-        return runCatching {
+        return try {
             val bytes = vaultFile.readBytes()
             val decrypted = cipher.decrypt(bytes).decodeToString()
             json.decodeFromString<AuthVaultSnapshot>(decrypted)
-        }.getOrElse {
+        } catch (_: Throwable) {
             recoveredCorruption = true
-            vaultFile.delete()
+            runCatching { vaultFile.delete() }
             AuthVaultSnapshot()
         }
     }

@@ -4,10 +4,12 @@
         <exclude domain="sharedpref" path="wavechord_auth.xml" />
         <exclude domain="sharedpref" path="wavechord_secrets.xml" />
         <exclude domain="file" path="datastore/wavechord_auth.preferences_pb" />
+        <exclude domain="file" path="vault/wavechord_auth.enc" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="wavechord_auth.xml" />
         <exclude domain="sharedpref" path="wavechord_secrets.xml" />
         <exclude domain="file" path="datastore/wavechord_auth.preferences_pb" />
+        <exclude domain="file" path="vault/wavechord_auth.enc" />
     </device-transfer>
 </data-extraction-rules>

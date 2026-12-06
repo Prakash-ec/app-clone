@@ -47,9 +47,21 @@ class YouTubePlayerStateTest {
         assertTrue(controller.state.value.captionsEnabled)
         assertTrue(executed.last().contains("setCaptionsEnabled(true, 'en')"))
 
+        controller.setVolume(65)
+        assertEquals(65, controller.state.value.volume)
+        assertFalse(controller.state.value.isMuted)
+        assertTrue(executed.last().contains("setVolume(65)"))
+
+        controller.toggleMute()
+        assertTrue(controller.state.value.isMuted)
+        assertTrue(executed.last().contains("setMuted(true)"))
+
         controller.onBridgeEvent("error", """{"code":150}""")
         assertFalse(controller.state.value.isPlaying)
         assertEquals(150, controller.state.value.errorCode)
         assertTrue(controller.state.value.errorMessage!!.contains("disabled embedded playback"))
+
+        controller.retry()
+        assertTrue(executed.last().contains("loadVideo('dQw4w9WgXcQ'"))
     }
 }

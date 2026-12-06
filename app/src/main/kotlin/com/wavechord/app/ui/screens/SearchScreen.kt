@@ -23,14 +23,20 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.NorthWest
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,13 +58,15 @@ import com.wavechord.app.data.UnifiedSearchResult
 import com.wavechord.app.data.YouTubeSearchCapabilityStatus
 import com.wavechord.app.ui.components.AuthTierPill
 import com.wavechord.app.ui.components.TrackRowItem
+import com.wavechord.app.ui.components.VideoSkeletonCard
+import com.wavechord.app.ui.components.YouTubeVideoCompactRow
 import com.wavechord.app.ui.theme.WaveChordPalette
 import com.wavechord.core.model.AuthTier
 import com.wavechord.core.model.MediaTrack
 
 private enum class SearchTab(val label: String) {
     ALL("All"),
-    YOUTUBE("YouTube"),
+    YOUTUBE("Videos"),
     MUSIC("Music"),
     ARTISTS_ALBUMS("Artists & Albums"),
     LOCAL("Local"),
@@ -67,11 +75,14 @@ private enum class SearchTab(val label: String) {
 @Composable
 fun SearchScreen(
     query: String,
+    suggestions: List<String>,
     isSearching: Boolean,
+    isLoadingMore: Boolean,
     result: UnifiedSearchResult?,
     favoriteIds: Set<String>,
     onQueryChange: (String) -> Unit,
     onSubmitSearch: (String) -> Unit,
+    onLoadMore: () -> Unit,
     onOpenSettingsForAuth: () -> Unit,
     onOpenVideo: (MediaTrack) -> Unit,
     onPlayAudioList: (List<MediaTrack>, Int) -> Unit,
@@ -90,62 +101,104 @@ fun SearchScreen(
             .fillMaxSize()
             .background(WaveChordPalette.ObsidianCanvas),
         contentPadding = PaddingValues(
-            top = contentPadding.calculateTopPadding() + 12.dp,
+            top = contentPadding.calculateTopPadding() + 10.dp,
             bottom = contentPadding.calculateBottomPadding() + 24.dp,
-            start = 16.dp,
-            end = 16.dp,
+            start = 14.dp,
+            end = 14.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Text(
-                text = "Search",
-                style = MaterialTheme.typography.headlineLarge,
-                color = WaveChordPalette.InkPrimary,
-            )
-            Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                placeholder = { Text("Search music, artists, local files, or paste YouTube URL") },
+                placeholder = { Text("Search YouTube, music, or paste video URL") },
+                leadingIcon = {
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = WaveChordPalette.InkMuted)
+                },
                 trailingIcon = {
-                    IconButton(onClick = { onSubmitSearch(query) }) {
-                        Icon(Icons.Rounded.Search, contentDescription = "Search")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { onQueryChange("") }) {
+                                Icon(Icons.Rounded.Clear, contentDescription = "Clear")
+                            }
+                        }
+                        IconButton(onClick = { onSubmitSearch(query) }) {
+                            Icon(Icons.Rounded.Search, contentDescription = "Search", tint = WaveChordPalette.ResonanceCyan)
+                        }
                     }
                 },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSubmitSearch(query) }),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(10.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(SearchTab.entries) { tab ->
+                    val selected = selectedTab == tab
                     FilterChip(
-                        selected = selectedTab == tab,
+                        selected = selected,
                         onClick = { selectedTab = tab },
                         label = { Text(tab.label) },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = WaveChordPalette.GlassSurface,
+                            labelColor = WaveChordPalette.InkPrimary,
+                            selectedContainerColor = WaveChordPalette.InkPrimary,
+                            selectedLabelColor = WaveChordPalette.ObsidianCanvas,
+                        ),
+                        border = null,
+                    )
+                }
+            }
+        }
+
+        // Instant Search Suggestions (before or while editing query)
+        if (suggestions.isNotEmpty() && !isSearching && (result == null || query != result.query)) {
+            items(suggestions, key = { "sug_$it" }) { suggestion ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onSubmitSearch(suggestion) }
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.History,
+                        contentDescription = null,
+                        tint = WaveChordPalette.InkMuted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = suggestion,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = WaveChordPalette.InkPrimary,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.NorthWest,
+                        contentDescription = null,
+                        tint = WaveChordPalette.InkMuted,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
         }
 
         if (isSearching) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 28.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(color = WaveChordPalette.ResonanceCyan)
-                }
+            items(3) {
+                VideoSkeletonCard()
             }
         } else if (result == null) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = WaveChordPalette.SlateElevated,
                     border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
                 ) {
@@ -154,12 +207,14 @@ fun SearchScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = "Multi-Provider Discovery",
+                            text = "Fast Multi-Source Discovery",
                             style = MaterialTheme.typography.titleMedium,
                             color = WaveChordPalette.InkPrimary,
                         )
                         Text(
-                            text = "• MusicBrainz, Audius, iTunes Previews, Internet Archive CC, Local MediaStore, and subscribed YouTube RSS + oEmbed links search cleanly without any API key.\n• Full global YouTube catalog search activates automatically when you connect YouTube OAuth or enter an optional YouTube Data API v3 key in Settings.",
+                            text = "• Paste any YouTube link or video ID to open and play directly via oEmbed + Official YouTube Embed.\n" +
+                                "• Search subscribed YouTube RSS channels, Audius, Internet Archive, iTunes Previews, MusicBrainz, and local device audio with zero API keys.\n" +
+                                "• Global YouTube catalog search & pagination activate automatically via the WaveChord backend or your YouTube OAuth connection.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = WaveChordPalette.InkMuted,
                         )
@@ -178,7 +233,8 @@ fun SearchScreen(
                         AuthTierPill(
                             when (result.youTubeStatus) {
                                 YouTubeSearchCapabilityStatus.ReadyWithOAuth -> AuthTier.OAUTH_OPTIONAL
-                                YouTubeSearchCapabilityStatus.ReadyWithApiKey -> AuthTier.PROVIDER_API_KEY_OPTIONAL
+                                YouTubeSearchCapabilityStatus.ReadyWithApiKey,
+                                YouTubeSearchCapabilityStatus.ReadyViaBackend -> AuthTier.PROVIDER_API_KEY_OPTIONAL
                                 YouTubeSearchCapabilityStatus.RequiresOptionalKeyOrOAuth -> AuthTier.NO_KEY
                             },
                         )
@@ -187,8 +243,8 @@ fun SearchScreen(
 
                 result.youTubeDirectTarget?.let { direct ->
                     item(key = "direct_${direct.id}") {
-                        TrackRowItem(
-                            track = direct,
+                        YouTubeVideoCompactRow(
+                            video = direct,
                             isFavorite = direct.id in favoriteIds,
                             onClick = { onOpenVideo(direct) },
                             onToggleFavorite = { onToggleFavorite(direct) },
@@ -199,20 +255,40 @@ fun SearchScreen(
 
                 if (result.youTubeApiVideos.isNotEmpty()) {
                     items(result.youTubeApiVideos, key = { "ytapi_${it.id}" }) { track ->
-                        TrackRowItem(
-                            track = track,
+                        YouTubeVideoCompactRow(
+                            video = track,
                             isFavorite = track.id in favoriteIds,
                             onClick = { onOpenVideo(track) },
                             onToggleFavorite = { onToggleFavorite(track) },
                             onAddToPlaylist = onAddToPlaylist,
                         )
                     }
+
+                    if (!result.youTubeNextPageToken.isNullOrBlank()) {
+                        item(key = "yt_pagination") {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (isLoadingMore) {
+                                    CircularProgressIndicator(
+                                        color = WaveChordPalette.ResonanceCyan,
+                                        modifier = Modifier.size(28.dp),
+                                    )
+                                } else {
+                                    OutlinedButton(onClick = onLoadMore) {
+                                        Text("Load more YouTube results")
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 if (result.youTubeFeedMatches.isNotEmpty()) {
                     items(result.youTubeFeedMatches, key = { "ytrss_${it.id}" }) { track ->
-                        TrackRowItem(
-                            track = track,
+                        YouTubeVideoCompactRow(
+                            video = track,
                             isFavorite = track.id in favoriteIds,
                             onClick = { onOpenVideo(track) },
                             onToggleFavorite = { onToggleFavorite(track) },
@@ -227,7 +303,7 @@ fun SearchScreen(
                     item {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = WaveChordPalette.GlassSurface,
+                            color = WaveChordPalette.SlateElevated,
                             border = BorderStroke(1.dp, WaveChordPalette.StudioAmber.copy(alpha = 0.4f)),
                         ) {
                             Row(
@@ -244,18 +320,18 @@ fun SearchScreen(
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Global YouTube Search Needs Optional OAuth or API Key",
+                                        text = "Global YouTube Search Requires Backend Key or OAuth",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = WaveChordPalette.InkPrimary,
                                     )
                                     Text(
-                                        text = "Matched ${result.youTubeFeedMatches.size} items from your subscribed RSS feeds. WaveChord never scrapes InnerTube or returns fake results. Paste a YouTube URL above or configure OAuth / API key in Settings.",
+                                        text = "Matched ${result.youTubeFeedMatches.size} videos from public YouTube RSS feeds. Set YOUTUBE_DATA_API_KEY on the backend or connect YouTube OAuth in Account for global search, or paste any YouTube video URL above to play directly.",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = WaveChordPalette.InkMuted,
                                     )
                                 }
                                 TextButton(onClick = onOpenSettingsForAuth) {
-                                    Text("Configure")
+                                    Text("Setup")
                                 }
                             }
                         }
@@ -267,16 +343,14 @@ fun SearchScreen(
                 (result.artists.isNotEmpty() || result.albums.isNotEmpty())
             ) {
                 if (result.artists.isNotEmpty()) {
-                    item {
-                        Text("Artists", style = MaterialTheme.typography.headlineSmall)
-                    }
+                    item { Text("Artists", style = MaterialTheme.typography.headlineSmall) }
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(result.artists, key = { it.id }) { artist ->
                                 Surface(
                                     modifier = Modifier
                                         .width(150.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .clickable { onOpenArtist(artist.id) },
                                     color = WaveChordPalette.SlateElevated,
                                     border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
@@ -311,16 +385,14 @@ fun SearchScreen(
                 }
 
                 if (result.albums.isNotEmpty()) {
-                    item {
-                        Text("Albums", style = MaterialTheme.typography.headlineSmall)
-                    }
+                    item { Text("Albums", style = MaterialTheme.typography.headlineSmall) }
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(result.albums, key = { it.id }) { album ->
                                 Surface(
                                     modifier = Modifier
                                         .width(160.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .clickable { onOpenAlbum(album.id) },
                                     color = WaveChordPalette.SlateElevated,
                                     border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
@@ -359,9 +431,7 @@ fun SearchScreen(
             if (selectedTab == SearchTab.ALL || selectedTab == SearchTab.MUSIC) {
                 val musicCombined = result.audiusTracks + result.internetArchiveTracks + result.iTunesPreviews
                 if (musicCombined.isNotEmpty()) {
-                    item {
-                        Text("Open Music & Official Previews", style = MaterialTheme.typography.headlineSmall)
-                    }
+                    item { Text("Open Music & Official Previews", style = MaterialTheme.typography.headlineSmall) }
                     items(musicCombined, key = { "mus_${it.id}" }) { track ->
                         TrackRowItem(
                             track = track,
@@ -381,9 +451,7 @@ fun SearchScreen(
 
             if (selectedTab == SearchTab.ALL || selectedTab == SearchTab.LOCAL) {
                 if (result.localTracks.isNotEmpty()) {
-                    item {
-                        Text("Local Library Matches", style = MaterialTheme.typography.headlineSmall)
-                    }
+                    item { Text("Local Library Matches", style = MaterialTheme.typography.headlineSmall) }
                     items(result.localTracks, key = { "loc_${it.id}" }) { track ->
                         TrackRowItem(
                             track = track,
@@ -396,6 +464,38 @@ fun SearchScreen(
                             onAddToPlaylist = onAddToPlaylist,
                             onEnqueueNext = onEnqueueNext,
                         )
+                    }
+                }
+            }
+
+            val noMatches = result.youTubeDirectTarget == null &&
+                result.youTubeApiVideos.isEmpty() &&
+                result.youTubeFeedMatches.isEmpty() &&
+                result.audiusTracks.isEmpty() &&
+                result.internetArchiveTracks.isEmpty() &&
+                result.iTunesPreviews.isEmpty() &&
+                result.localTracks.isEmpty()
+            if (noMatches) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = WaveChordPalette.SlateElevated,
+                        border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("No results found for \"${result.query}\"", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "Try another keyword or paste a full YouTube watch URL.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = WaveChordPalette.InkMuted,
+                            )
+                            Button(onClick = { onSubmitSearch(result.query) }) {
+                                Text("Retry search")
+                            }
+                        }
                     }
                 }
             }

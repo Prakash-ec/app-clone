@@ -13,6 +13,7 @@ import com.wavechord.core.network.InternetArchiveProvider
 import com.wavechord.core.network.LrcLibProvider
 import com.wavechord.core.network.MusicBrainzProvider
 import com.wavechord.core.network.NetworkMonitor
+import com.wavechord.core.network.WaveChordBackendClient
 import com.wavechord.core.network.WaveChordHttp
 import com.wavechord.core.network.YouTubeDataApiProvider
 import com.wavechord.core.network.YouTubeOEmbedProvider
@@ -44,6 +45,7 @@ class AppContainer(context: Context) {
     val youTubeRssProvider = YouTubeRssFeedProvider(httpClient)
     val youTubeOEmbedProvider = YouTubeOEmbedProvider(httpClient)
     val youTubeDataApiProvider = YouTubeDataApiProvider(httpClient)
+    val backendClient = WaveChordBackendClient(httpClient, BuildConfig.BACKEND_BASE_URL)
     val audiusProvider = AudiusProvider(httpClient)
     val musicBrainzProvider = MusicBrainzProvider(httpClient)
     val iTunesProvider = ITunesCatalogProvider(httpClient)
@@ -63,6 +65,7 @@ class AppContainer(context: Context) {
         youTubeRss = youTubeRssProvider,
         youTubeOEmbed = youTubeOEmbedProvider,
         youTubeDataApi = youTubeDataApiProvider,
+        backendClient = backendClient,
         audius = audiusProvider,
         musicBrainz = musicBrainzProvider,
         iTunes = iTunesProvider,

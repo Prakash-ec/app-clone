@@ -175,4 +175,35 @@ class NetworkProvidersTest {
         assertEquals(MediaSourceKind.INTERNET_ARCHIVE_CC, iaTracks.first().sourceKind)
         assertTrue(iaTracks.first().canDownloadOffline)
     }
+
+    @Test
+    fun `WaveChordBackendClient handles search pagination, 501 unconfigured state, video and channel details`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(501).setBody("""{"error":"YOUTUBE_DATA_API_KEY is not configured"}"""),
+        )
+        val backend = WaveChordBackendClient(client, server.url("").toString().trimEnd('/'))
+        val unconfigured = backend.searchYouTube("lofi")
+        assertTrue(unconfigured is BackendSearchOutcome.NotConfigured)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"nextPageToken":"PAGE2","items":[{"id":{"videoId":"dQw4w9WgXcQ"},"snippet":{"title":"Demo Clip","channelId":"UC1","channelTitle":"Studio"},"contentDetails":{"duration":"PT3M33S"},"statistics":{"viewCount":"9000"}}]}""",
+            ),
+        )
+        val okSearch = backend.searchYouTube("demo")
+        assertTrue(okSearch is BackendSearchOutcome.Success)
+        val page = (okSearch as BackendSearchOutcome.Success).page
+        assertEquals("PAGE2", page.nextPageToken)
+        assertEquals(213_000L, page.items.first().durationMs)
+        assertEquals(9000L, page.items.first().viewCount)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"videoId":"dQw4w9WgXcQ","title":"Demo Video","channelTitle":"Studio","thumbnailUrl":"https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg","authTier":"NO_KEY","oEmbedAvailable":true}""",
+            ),
+        )
+        val vid = backend.fetchVideoDetail("dQw4w9WgXcQ").getOrThrow()
+        assertEquals("Demo Video", vid.title)
+        assertEquals(AuthTier.NO_KEY, vid.authTierUsed)
+    }
 }

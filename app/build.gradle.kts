@@ -34,6 +34,7 @@ android {
         buildConfigField("String", "GOOGLE_SERVER_CLIENT_ID", "\"${propOrEnv("GOOGLE_SERVER_CLIENT_ID")}\"")
         buildConfigField("String", "GOOGLE_OAUTH_ANDROID_CLIENT_ID", "\"${propOrEnv("GOOGLE_OAUTH_ANDROID_CLIENT_ID")}\"")
         buildConfigField("String", "YOUTUBE_DATA_API_KEY", "\"${propOrEnv("YOUTUBE_DATA_API_KEY")}\"")
+        buildConfigField("String", "BACKEND_BASE_URL", "\"https://wavechord-backend.onrender.com\"")
     }
 
     buildTypes {
@@ -111,8 +112,6 @@ dependencies {
 
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.palette.ktx)
-    implementation(libs.haze.android)
-    implementation(libs.haze.materials.android)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.kotlinx.serialization.json)

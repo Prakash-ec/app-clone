@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,13 +18,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.ClosedCaptionOff
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Forward10
@@ -34,16 +40,21 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.RssFeed
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,14 +67,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wavechord.app.ui.VideoDetailUiState
 import com.wavechord.app.ui.components.AuthTierPill
+import com.wavechord.app.ui.components.ChannelAvatarBadge
 import com.wavechord.app.ui.components.TrackRowItem
+import com.wavechord.app.ui.components.YouTubeVideoCompactRow
+import com.wavechord.app.ui.components.formatCompactCount
 import com.wavechord.app.ui.components.formatDurationMs
+import com.wavechord.app.ui.components.formatPublishedLabel
 import com.wavechord.app.ui.theme.WaveChordPalette
 import com.wavechord.core.model.ChannelDetailModel
 import com.wavechord.core.model.MediaSourceKind
@@ -77,6 +94,9 @@ fun VideoPlayerScreen(
     videoId: String,
     detailState: VideoDetailUiState,
     playerState: YouTubePlayerState,
+    relatedVideos: List<MediaTrack>,
+    favoriteIds: Set<String>,
+    isChannelSubscribed: Boolean,
     controller: YouTubePlayerController,
     isInPipMode: Boolean,
     isPipSupported: Boolean,
@@ -84,14 +104,19 @@ fun VideoPlayerScreen(
     onBack: () -> Unit,
     onBeforePlaybackStart: () -> Unit,
     onToggleFullscreen: () -> Unit,
+    onSetFullscreen: (Boolean) -> Unit,
     onEnterPip: () -> Unit,
     onOpenChannel: (String) -> Unit,
+    onToggleChannelSubscribe: (String) -> Unit,
+    onOpenRelatedVideo: (MediaTrack) -> Unit,
     onToggleFavorite: (MediaTrack) -> Unit,
     onAddToPlaylist: (MediaTrack) -> Unit,
 ) {
     val context = LocalContext.current
     var showRateMenu by remember { mutableStateOf(false) }
     var showCaptionMenu by remember { mutableStateOf(false) }
+    var showVolumeSlider by remember { mutableStateOf(false) }
+    var showDescription by remember { mutableStateOf(false) }
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
 
@@ -117,18 +142,22 @@ fun VideoPlayerScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                    Text(
+                        text = detail?.channelTitle ?: "YouTube Player",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = WaveChordPalette.InkPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(
-                    text = "Official YouTube Embed",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = WaveChordPalette.InkPrimary,
-                )
                 IconButton(
                     onClick = {
                         runCatching {
@@ -143,7 +172,7 @@ fun VideoPlayerScreen(
             }
         }
 
-        // Official YouTube IFrame Player Surface
+        // Official YouTube IFrame Player Surface (16:9 responsive, or full screen)
         Box(
             modifier = if (detailState.isFullscreen || isInPipMode) {
                 Modifier
@@ -153,24 +182,38 @@ fun VideoPlayerScreen(
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
-            },
+            }.background(Color.Black),
         ) {
             YouTubePlayerHost(
                 videoId = videoId,
                 controller = controller,
                 onBeforePlaybackStart = onBeforePlaybackStart,
+                isInPipMode = isInPipMode,
+                onFullscreenRequested = onSetFullscreen,
                 modifier = Modifier.fillMaxSize(),
             )
+
+            if (playerState.isBufferingOrLoading && playerState.errorMessage == null) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        color = WaveChordPalette.YouTubeRed,
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+            }
         }
 
         if (isInPipMode) return@Column
 
-        // Custom WaveChord Video Interface Controls (augmenting official YouTube embed)
+        // Compact YouTube-style Playback & Audio Controls Bar
         Surface(
             color = WaveChordPalette.SlateElevated,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                 val duration = playerState.durationMs.coerceAtLeast(1L)
                 val progress = if (isScrubbing) {
                     scrubFraction
@@ -188,7 +231,9 @@ fun VideoPlayerScreen(
                         controller.seekTo((scrubFraction * duration).toLong())
                         isScrubbing = false
                     },
+                    modifier = Modifier.height(28.dp),
                 )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -200,13 +245,11 @@ fun VideoPlayerScreen(
                         color = WaveChordPalette.InkMuted,
                     )
                     Text(
-                        text = "Quality: ${playerState.currentQuality.uppercase()} (Auto)",
+                        text = "${playerState.playbackRate}x • ${playerState.currentQuality.uppercase()}",
                         style = MaterialTheme.typography.labelSmall,
                         color = WaveChordPalette.ResonanceCyan,
                     )
                 }
-
-                Spacer(Modifier.height(6.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -221,12 +264,23 @@ fun VideoPlayerScreen(
                             Icon(
                                 imageVector = if (playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = if (playerState.isPlaying) "Pause" else "Play",
-                                tint = WaveChordPalette.ResonanceCyan,
+                                tint = WaveChordPalette.InkPrimary,
                                 modifier = Modifier.size(30.dp),
                             )
                         }
                         IconButton(onClick = { controller.seekBy(10_000L) }) {
                             Icon(Icons.Rounded.Forward10, contentDescription = "Forward 10s")
+                        }
+                        IconButton(onClick = { showVolumeSlider = !showVolumeSlider }) {
+                            Icon(
+                                imageVector = if (playerState.isMuted || playerState.volume == 0) {
+                                    Icons.AutoMirrored.Rounded.VolumeOff
+                                } else {
+                                    Icons.AutoMirrored.Rounded.VolumeUp
+                                },
+                                contentDescription = "Volume",
+                                tint = if (playerState.isMuted) WaveChordPalette.StudioAmber else WaveChordPalette.InkPrimary,
+                            )
                         }
                     }
 
@@ -290,131 +344,263 @@ fun VideoPlayerScreen(
                         }
                     }
                 }
-            }
-        }
 
-        if (!detailState.isFullscreen) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (playerState.errorMessage != null) {
-                    Surface(
-                        color = WaveChordPalette.CrimsonAlert.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, WaveChordPalette.CrimsonAlert.copy(alpha = 0.5f)),
+                if (showVolumeSlider) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            text = playerState.errorMessage!!,
-                            color = WaveChordPalette.CrimsonAlert,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(12.dp),
+                        TextButton(onClick = { controller.toggleMute() }) {
+                            Text(if (playerState.isMuted) "Unmute" else "Mute")
+                        }
+                        Slider(
+                            value = (if (playerState.isMuted) 0 else playerState.volume) / 100f,
+                            onValueChange = { controller.setVolume((it * 100).toInt()) },
+                            modifier = Modifier.weight(1f),
                         )
-                    }
-                }
-
-                Text(
-                    text = detail?.title ?: "Loading video metadata...",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = WaveChordPalette.InkPrimary,
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    detail?.let { AuthTierPill(it.authTierUsed) }
-                    if (detail?.viewCount != null) {
                         Text(
-                            text = "${detail.viewCount} views",
-                            style = MaterialTheme.typography.labelMedium,
+                            text = "${if (playerState.isMuted) 0 else playerState.volume}%",
+                            style = MaterialTheme.typography.labelSmall,
                             color = WaveChordPalette.InkMuted,
                         )
                     }
                 }
+            }
+        }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilledTonalButton(onClick = { onToggleFavorite(currentTrack) }) {
-                        Icon(
-                            if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (isFavorite) "Favorited" else "Favorite")
-                    }
-                    FilledTonalButton(onClick = { onAddToPlaylist(currentTrack) }) {
-                        Icon(Icons.Rounded.PlaylistAdd, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Save to Playlist")
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = WaveChordPalette.SlateElevated,
-                    border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = detail?.channelTitle ?: "YouTube Creator",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = if (!detail?.channelId.isNullOrBlank()) {
-                                    "Channel ID: ${detail?.channelId}"
-                                } else {
-                                    "Channel metadata resolved via oEmbed"
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = WaveChordPalette.InkMuted,
-                            )
-                        }
-                        if (!detail?.channelId.isNullOrBlank()) {
-                            TextButton(onClick = { onOpenChannel(detail!!.channelId!!) }) {
-                                Text("Open Channel")
+        if (!detailState.isFullscreen) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (playerState.errorMessage != null) {
+                    item {
+                        Surface(
+                            color = WaveChordPalette.CrimsonAlert.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, WaveChordPalette.CrimsonAlert.copy(alpha = 0.5f)),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = playerState.errorMessage!!,
+                                    color = WaveChordPalette.CrimsonAlert,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { controller.retry() }) {
+                                        Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Retry")
+                                    }
+                                    Button(
+                                        onClick = {
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$videoId")),
+                                                )
+                                            }
+                                        },
+                                    ) {
+                                        Icon(Icons.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Open in YouTube")
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = WaveChordPalette.SlateElevated,
-                    border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                // Title, Views, Expandable Description (YouTube Mobile style)
+                item {
                     Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showDescription = !showDescription },
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "Playback & Quality Policy",
-                            style = MaterialTheme.typography.titleMedium,
+                            text = detail?.title ?: "Loading video details...",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = WaveChordPalette.InkPrimary,
+                            fontWeight = FontWeight.Bold,
                         )
-                        Text(
-                            text = "Playback runs inside the official YouTube IFrame Player API. YouTube manages adaptive bitrate automatically (manual quality override APIs were deprecated by YouTube). Picture-in-Picture keeps video visible while multitasking without stripping ads or extracting raw streams.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = WaveChordPalette.InkMuted,
-                        )
-                        if (!detail?.description.isNullOrBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = detail!!.description,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = WaveChordPalette.InkPrimary,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val subline = buildList {
+                                val views = formatCompactCount(detail?.viewCount)
+                                if (views.isNotEmpty()) add("$views views")
+                                val likes = formatCompactCount(detail?.likeCount)
+                                if (likes.isNotEmpty()) add("$likes likes")
+                                val date = formatPublishedLabel(detail?.publishedAt)
+                                if (date.isNotEmpty()) add(date)
+                            }.joinToString(" • ")
+                            if (subline.isNotEmpty()) {
+                                Text(
+                                    text = subline,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = WaveChordPalette.InkMuted,
+                                )
+                            }
+                            detail?.let { AuthTierPill(it.authTierUsed) }
+                            Icon(
+                                imageVector = if (showDescription) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = "Toggle description",
+                                tint = WaveChordPalette.InkMuted,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
+                    }
+                }
+
+                if (showDescription && !detail?.description.isNullOrBlank()) {
+                    val desc = detail.description
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = WaveChordPalette.GlassSurface,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = desc,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = WaveChordPalette.InkPrimary,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Action Pills Row
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            FilledTonalButton(onClick = { onToggleFavorite(currentTrack) }) {
+                                Icon(
+                                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (isFavorite) "Favorited" else "Favorite")
+                            }
+                        }
+                        item {
+                            FilledTonalButton(onClick = { onAddToPlaylist(currentTrack) }) {
+                                Icon(Icons.Rounded.PlaylistAdd, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Save")
+                            }
+                        }
+                        item {
+                            FilledTonalButton(
+                                onClick = {
+                                    runCatching {
+                                        val share = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, "https://www.youtube.com/watch?v=$videoId")
+                                        }
+                                        context.startActivity(Intent.createChooser(share, "Share video"))
+                                    }
+                                },
+                            ) {
+                                Icon(Icons.Rounded.Share, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Share")
+                            }
+                        }
+                        item {
+                            FilledTonalButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$videoId")),
+                                        )
+                                    }
+                                },
+                            ) {
+                                Icon(Icons.Rounded.OpenInNew, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("YouTube")
+                            }
+                        }
+                    }
+                }
+
+                // Channel Card with Open Channel & Subscribe
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = WaveChordPalette.SlateElevated,
+                        border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !detail?.channelId.isNullOrBlank()) {
+                                detail?.channelId?.let(onOpenChannel)
+                            },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ChannelAvatarBadge(name = detail?.channelTitle ?: "YouTube")
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = detail?.channelTitle ?: "YouTube Creator",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = detail?.subscriberCount?.let { "${formatCompactCount(it)} subscribers" }
+                                        ?: "Official YouTube Embedded Player",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = WaveChordPalette.InkMuted,
+                                )
+                            }
+                            val subChannelId = detail?.channelId
+                            if (!subChannelId.isNullOrBlank()) {
+                                Button(
+                                    onClick = { onToggleChannelSubscribe(subChannelId) },
+                                    shape = RoundedCornerShape(20.dp),
+                                ) {
+                                    Text(if (isChannelSubscribed) "Subscribed" else "Subscribe")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Up Next / Related Videos
+                if (relatedVideos.isNotEmpty()) {
+                    item {
+                        HorizontalDivider(color = WaveChordPalette.HairlineBorder)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Up Next",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = WaveChordPalette.InkPrimary,
+                        )
+                    }
+                    items(relatedVideos, key = { "rel_${it.id}" }) { related ->
+                        YouTubeVideoCompactRow(
+                            video = related,
+                            isFavorite = related.id in favoriteIds,
+                            onClick = { onOpenRelatedVideo(related) },
+                            onToggleFavorite = { onToggleFavorite(related) },
+                            onAddToPlaylist = onAddToPlaylist,
+                        )
                     }
                 }
             }
@@ -455,11 +641,9 @@ fun ChannelDetailScreen(
 
         val detail = result?.getOrNull()
         if (result == null) {
-            Text(
-                text = "Loading channel RSS feed...",
-                color = WaveChordPalette.InkMuted,
-                modifier = Modifier.padding(16.dp),
-            )
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = WaveChordPalette.YouTubeRed)
+            }
         } else if (detail == null) {
             Text(
                 text = result.exceptionOrNull()?.message ?: "Failed to load channel",
@@ -467,17 +651,17 @@ fun ChannelDetailScreen(
                 modifier = Modifier.padding(16.dp),
             )
         } else {
-            androidx.compose.foundation.lazy.LazyColumn(
+            LazyColumn(
                 contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
+                    start = 14.dp,
+                    end = 14.dp,
                     bottom = contentPadding.calculateBottomPadding() + 24.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = WaveChordPalette.SlateElevated,
                         border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
                     ) {
@@ -492,15 +676,22 @@ fun ChannelDetailScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(detail.title, style = MaterialTheme.typography.headlineSmall)
-                                    detail.handle?.let { Text(it, color = WaveChordPalette.InkMuted) }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    ChannelAvatarBadge(name = detail.title)
+                                    Column {
+                                        Text(detail.title, style = MaterialTheme.typography.headlineSmall)
+                                        detail.handle?.let { Text(it, color = WaveChordPalette.InkMuted) }
+                                    }
                                 }
                                 AuthTierPill(detail.authTierUsed)
                             }
                             if (detail.subscriberCount != null) {
                                 Text(
-                                    text = "${detail.subscriberCount} subscribers • ${detail.videoCount ?: 0} videos",
+                                    text = "${formatCompactCount(detail.subscriberCount)} subscribers • ${detail.videoCount ?: 0} videos",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = WaveChordPalette.ResonanceCyan,
                                 )
@@ -523,10 +714,9 @@ fun ChannelDetailScreen(
                 item {
                     Text("Recent Uploads", style = MaterialTheme.typography.titleMedium)
                 }
-                items(detail.recentVideos.size) { index ->
-                    val video = detail.recentVideos[index]
-                    TrackRowItem(
-                        track = video,
+                items(detail.recentVideos, key = { it.id }) { video ->
+                    YouTubeVideoCompactRow(
+                        video = video,
                         isFavorite = video.id in favoriteIds,
                         onClick = { onOpenVideo(video) },
                         onToggleFavorite = { onToggleFavorite(video) },
