@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: wavechord-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: YOUTUBE_DATA_API_KEY
+        sync: false
+      - key: CACHE_TTL_SECONDS
+        value: "600"
+      - key: ALLOWED_ORIGINS
+        value: "*"
+      - key: APK_DOWNLOAD_URL
+        sync: false

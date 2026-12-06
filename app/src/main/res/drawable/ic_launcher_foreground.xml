@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Original WaveChord resonant waveform mark -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M28,46 h6 v16 h-6 z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M39,34 h6 v40 h-6 z" />
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M50,24 h8 v60 h-8 z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M63,34 h6 v40 h-6 z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M74,46 h6 v16 h-6 z" />
+</vector>

@@ -1,0 +1,28 @@
+# Gradle & Android build artifacts
+.gradle/
+build/
+*/build/
+*/*/build/
+.cxx/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Keystores & secrets (never commit signing keys or env secrets)
+*.jks
+*.keystore
+keystore.properties
+.env
+backend/.env
+
+# IDE & OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+captures/
+node_modules/
+backend/node_modules/

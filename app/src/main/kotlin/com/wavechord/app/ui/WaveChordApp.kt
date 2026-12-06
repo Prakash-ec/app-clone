@@ -1,0 +1,584 @@
+package com.wavechord.app.ui
+
+import android.app.Activity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.wavechord.app.ui.components.AddToPlaylistDialog
+import com.wavechord.app.ui.components.FrostedMiniPlayerBar
+import com.wavechord.app.ui.screens.AlbumDetailScreen
+import com.wavechord.app.ui.screens.ArtistDetailScreen
+import com.wavechord.app.ui.screens.AuthAccountSheet
+import com.wavechord.app.ui.screens.ChannelDetailScreen
+import com.wavechord.app.ui.screens.DiscoverScreen
+import com.wavechord.app.ui.screens.LibraryScreen
+import com.wavechord.app.ui.screens.NowPlayingSheet
+import com.wavechord.app.ui.screens.PlaylistDetailScreen
+import com.wavechord.app.ui.screens.PlaylistsScreen
+import com.wavechord.app.ui.screens.SearchScreen
+import com.wavechord.app.ui.screens.SettingsScreen
+import com.wavechord.app.ui.screens.VideoPlayerScreen
+import com.wavechord.app.ui.theme.WaveChordPalette
+import com.wavechord.app.ui.theme.WaveChordTheme
+import com.wavechord.app.ui.theme.extractPaletteAccentColor
+import com.wavechord.core.model.MediaTrack
+import com.wavechord.core.model.YouTubeUrlParser
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import java.net.URLDecoder
+import java.net.URLEncoder
+
+enum class TopTab(val route: String, val label: String, val icon: ImageVector) {
+    DISCOVER("discover", "Discover", Icons.Rounded.Explore),
+    SEARCH("search", "Search", Icons.Rounded.Search),
+    LIBRARY("library", "Library", Icons.Rounded.LibraryMusic),
+    PLAYLISTS("playlists", "Playlists", Icons.Rounded.QueueMusic),
+    SETTINGS("settings", "Settings", Icons.Rounded.Settings),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WaveChordApp(
+    viewModel: MainViewModel,
+    hasAudioPermission: Boolean,
+    isPipSupported: Boolean,
+    isInPipMode: Boolean,
+    pendingVideoIdFromIntent: String?,
+    onConsumeIntentVideoId: () -> Unit,
+    onRequestAudioPermission: () -> Unit,
+    onPickSafFolder: () -> Unit,
+    onLaunchYouTubeOAuth: () -> Unit,
+    onEnterPip: () -> Unit,
+    onFullscreenChanged: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val activity = context as? Activity
+
+    val settings by viewModel.settings.collectAsState()
+    val authVault by viewModel.authVault.collectAsState()
+    val meteredConnection by viewModel.meteredConnection.collectAsState()
+    val discovery by viewModel.discovery.collectAsState()
+    val isDiscoveryLoading by viewModel.isDiscoveryLoading.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
+    val isSearching by viewModel.isSearching.collectAsState()
+    val searchResult by viewModel.searchResult.collectAsState()
+    val subscribedFeeds by viewModel.subscribedFeeds.collectAsState()
+    val localTracks by viewModel.localTracks.collectAsState()
+    val playlists by viewModel.playlists.collectAsState()
+    val favorites by viewModel.favorites.collectAsState()
+    val favoriteIds by viewModel.favoriteIds.collectAsState()
+    val history by viewModel.history.collectAsState()
+    val downloads by viewModel.downloads.collectAsState()
+    val musicState by viewModel.musicPlayerState.collectAsState()
+    val ytState by viewModel.youTubePlayerState.collectAsState()
+    val videoDetail by viewModel.videoDetail.collectAsState()
+    val channelDetail by viewModel.channelDetail.collectAsState()
+    val artistDetail by viewModel.artistDetail.collectAsState()
+    val albumDetail by viewModel.albumDetail.collectAsState()
+    val lyrics by viewModel.lyrics.collectAsState()
+    val isLyricsLoading by viewModel.isLyricsLoading.collectAsState()
+    val activeEngine by viewModel.activeEngine.collectAsState()
+    val statusMessage by viewModel.statusMessage.collectAsState()
+    val authBanner by viewModel.authBanner.collectAsState()
+
+    var showNowPlaying by remember { mutableStateOf(false) }
+    var showAuthSheet by remember { mutableStateOf(false) }
+    var playlistTargetTrack by remember { mutableStateOf<MediaTrack?>(null) }
+
+    var dynamicAccent by remember { mutableStateOf<Color?>(null) }
+    val artworkForPalette = musicState.currentTrack?.artworkUrl ?: videoDetail.detail?.thumbnailUrl
+    LaunchedEffect(artworkForPalette, settings.useDynamicAlbumPalette) {
+        dynamicAccent = if (settings.useDynamicAlbumPalette) {
+            extractPaletteAccentColor(context, artworkForPalette)
+        } else {
+            null
+        }
+    }
+
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route.orEmpty()
+    val isVideoRoute = currentRoute.startsWith("video/")
+
+    LaunchedEffect(pendingVideoIdFromIntent) {
+        if (!pendingVideoIdFromIntent.isNullOrBlank()) {
+            viewModel.openYouTubeVideoById(pendingVideoIdFromIntent)
+            navController.navigate("video/$pendingVideoIdFromIntent")
+            onConsumeIntentVideoId()
+        }
+    }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(statusMessage) {
+        val msg = statusMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearStatusMessage()
+        }
+    }
+
+    val hazeState = remember { HazeState() }
+
+    val navigateToVideo: (MediaTrack) -> Unit = { track ->
+        val vid = track.youtubeVideoId
+        if (!vid.isNullOrBlank()) {
+            viewModel.openYouTubeVideo(track)
+            navController.navigate("video/$vid")
+        }
+    }
+
+    val navigateToVideoId: (String) -> Unit = { videoId ->
+        viewModel.openYouTubeVideoById(videoId)
+        navController.navigate("video/$videoId")
+    }
+
+    val navigateToChannel: (String) -> Unit = { channelId ->
+        val enc = URLEncoder.encode(channelId, "UTF-8")
+        viewModel.loadChannel(channelId)
+        navController.navigate("channel/$enc")
+    }
+
+    val navigateToArtist: (String) -> Unit = { artistId ->
+        val enc = URLEncoder.encode(artistId, "UTF-8")
+        viewModel.loadArtist(artistId)
+        navController.navigate("artist/$enc")
+    }
+
+    val navigateToAlbum: (String) -> Unit = { albumId ->
+        val enc = URLEncoder.encode(albumId, "UTF-8")
+        viewModel.loadAlbum(albumId)
+        navController.navigate("album/$enc")
+    }
+
+    val activeSession = authVault.sessions.firstOrNull { it.sessionId == authVault.activeSessionId }
+
+    WaveChordTheme(dynamicAccent = dynamicAccent) {
+        Scaffold(
+            containerColor = WaveChordPalette.ObsidianCanvas,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                if (!isInPipMode && !(isVideoRoute && videoDetail.isFullscreen)) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (!isVideoRoute) {
+                            FrostedMiniPlayerBar(
+                                activeEngine = activeEngine,
+                                musicTitle = musicState.currentTrack?.title,
+                                musicArtist = musicState.currentTrack?.artist,
+                                musicArtUrl = musicState.currentTrack?.artworkUrl,
+                                isMusicPlaying = musicState.isPlaying,
+                                videoTitle = videoDetail.detail?.title,
+                                videoChannel = videoDetail.detail?.channelTitle,
+                                videoArtUrl = videoDetail.detail?.thumbnailUrl,
+                                isVideoPlaying = ytState.isPlaying,
+                                hazeState = hazeState,
+                                onExpand = {
+                                    if (activeEngine == ActiveEngineKind.YOUTUBE_VIDEO) {
+                                        val vid = videoDetail.detail?.videoId ?: ytState.videoId
+                                        if (!vid.isNullOrBlank()) {
+                                            navController.navigate("video/$vid")
+                                        }
+                                    } else {
+                                        showNowPlaying = true
+                                    }
+                                },
+                                onTogglePlayPause = {
+                                    if (activeEngine == ActiveEngineKind.YOUTUBE_VIDEO) {
+                                        viewModel.youTubePlayerController.togglePlayPause()
+                                    } else {
+                                        viewModel.playbackController.togglePlayPause()
+                                    }
+                                },
+                                onSkipNext = { viewModel.playbackController.skipNext() },
+                            )
+                        }
+
+                        NavigationBar(
+                            containerColor = WaveChordPalette.GlassSurface.copy(alpha = 0.80f),
+                            modifier = Modifier.hazeEffect(
+                                state = hazeState,
+                                style = HazeStyle(
+                                    backgroundColor = WaveChordPalette.GlassSurface.copy(alpha = 0.82f),
+                                    tint = HazeTint(WaveChordPalette.GlassSurface.copy(alpha = 0.6f)),
+                                    blurRadius = 22.dp,
+                                ),
+                            ),
+                        ) {
+                            TopTab.entries.forEach { tab ->
+                                val selected = currentRoute == tab.route
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = {
+                                        navController.navigate(tab.route) {
+                                            popUpTo(TopTab.DISCOVER.route) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    },
+                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                    label = { Text(tab.label) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = WaveChordPalette.ResonanceCyan,
+                                        selectedTextColor = WaveChordPalette.ResonanceCyan,
+                                        indicatorColor = WaveChordPalette.ResonanceCyan.copy(alpha = 0.16f),
+                                        unselectedIconColor = WaveChordPalette.InkMuted,
+                                        unselectedTextColor = WaveChordPalette.InkMuted,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(state = hazeState),
+            ) {
+                NavHost(
+                    navController = navController,
+                    startDestination = TopTab.DISCOVER.route,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    composable(TopTab.DISCOVER.route) {
+                        DiscoverScreen(
+                            discovery = discovery,
+                            isLoading = isDiscoveryLoading,
+                            meteredConnection = meteredConnection,
+                            activeSession = activeSession,
+                            favoriteIds = favoriteIds,
+                            onRefresh = { viewModel.refreshDiscovery(force = true) },
+                            onOpenAuth = { showAuthSheet = true },
+                            onOpenYouTubeTarget = navigateToVideoId,
+                            onSubscribeFeed = { viewModel.subscribeYouTubeFeed(it) },
+                            onOpenVideo = navigateToVideo,
+                            onOpenChannel = navigateToChannel,
+                            onPlayAudioList = { list, idx ->
+                                viewModel.playAudioTracks(list, idx)
+                                showNowPlaying = true
+                            },
+                            onToggleFavorite = { viewModel.toggleFavorite(it) },
+                            onAddToPlaylist = { playlistTargetTrack = it },
+                            onEnqueueNext = { viewModel.enqueueNext(it) },
+                            onDownloadTrack = { viewModel.downloadAuthorizedTrack(it) },
+                            contentPadding = innerPadding,
+                        )
+                    }
+
+                    composable(TopTab.SEARCH.route) {
+                        SearchScreen(
+                            query = searchQuery,
+                            isSearching = isSearching,
+                            result = searchResult,
+                            favoriteIds = favoriteIds,
+                            onQueryChange = { viewModel.updateSearchQuery(it) },
+                            onSubmitSearch = { viewModel.submitSearch(it) },
+                            onOpenSettingsForAuth = { navController.navigate(TopTab.SETTINGS.route) },
+                            onOpenVideo = navigateToVideo,
+                            onPlayAudioList = { list, idx ->
+                                viewModel.playAudioTracks(list, idx)
+                                showNowPlaying = true
+                            },
+                            onOpenArtist = navigateToArtist,
+                            onOpenAlbum = navigateToAlbum,
+                            onToggleFavorite = { viewModel.toggleFavorite(it) },
+                            onAddToPlaylist = { playlistTargetTrack = it },
+                            onEnqueueNext = { viewModel.enqueueNext(it) },
+                            onDownloadTrack = { viewModel.downloadAuthorizedTrack(it) },
+                            contentPadding = innerPadding,
+                        )
+                    }
+
+                    composable(TopTab.LIBRARY.route) {
+                        LibraryScreen(
+                            hasAudioPermission = hasAudioPermission,
+                            localTracks = localTracks,
+                            downloads = downloads,
+                            favorites = favorites,
+                            history = history,
+                            subscribedFeeds = subscribedFeeds,
+                            favoriteIds = favoriteIds,
+                            onRequestAudioPermission = onRequestAudioPermission,
+                            onRescanLocal = { viewModel.scanLocalMusic() },
+                            onPickSafFolder = onPickSafFolder,
+                            onPlayAudioList = { list, idx ->
+                                viewModel.playAudioTracks(list, idx)
+                                showNowPlaying = true
+                            },
+                            onOpenVideo = navigateToVideo,
+                            onOpenChannel = navigateToChannel,
+                            onRemoveFeed = { viewModel.removeFeed(it) },
+                            onToggleFavorite = { viewModel.toggleFavorite(it) },
+                            onAddToPlaylist = { playlistTargetTrack = it },
+                            onEnqueueNext = { viewModel.enqueueNext(it) },
+                            onDeleteDownload = { viewModel.cancelOrDeleteDownload(it) },
+                            contentPadding = innerPadding,
+                        )
+                    }
+
+                    composable(TopTab.PLAYLISTS.route) {
+                        PlaylistsScreen(
+                            playlists = playlists,
+                            hasYouTubeOAuth = activeSession?.hasYouTubeOAuth == true,
+                            onCreatePlaylist = { viewModel.createPlaylist(it) },
+                            onDeletePlaylist = { viewModel.deletePlaylist(it) },
+                            onImportYouTubePlaylists = { viewModel.importYouTubePlaylists() },
+                            onOpenPlaylist = { pid ->
+                                val enc = URLEncoder.encode(pid, "UTF-8")
+                                navController.navigate("playlist/$enc")
+                            },
+                            contentPadding = innerPadding,
+                        )
+                    }
+
+                    composable(TopTab.SETTINGS.route) {
+                        SettingsScreen(
+                            settings = settings,
+                            authVault = authVault,
+                            vaultDiagnostics = viewModel.vaultDiagnostics,
+                            cacheUsageBytes = musicState.cacheUsageBytes,
+                            onOpenAuthSheet = { showAuthSheet = true },
+                            onSaveCredentials = { k, c -> viewModel.saveCustomCredentials(k, c) },
+                            onToggleProvider = { id, en -> viewModel.toggleProvider(id, en) },
+                            onCrossfadeChanged = { viewModel.setCrossfadeSeconds(it) },
+                            onOpenEqualizer = { showNowPlaying = true },
+                            onClearCache = { viewModel.playbackController.clearAudioCache() },
+                            onWifiOnlyChanged = { viewModel.setWifiOnlyDownloads(it) },
+                            onFilterNonMusicChanged = { viewModel.setFilterNonMusic(it) },
+                            onDynamicPaletteChanged = { viewModel.setDynamicPalette(it) },
+                            contentPadding = innerPadding,
+                        )
+                    }
+
+                    composable(
+                        route = "video/{videoId}",
+                        arguments = listOf(navArgument("videoId") { type = NavType.StringType }),
+                    ) { entry ->
+                        val vid = entry.arguments?.getString("videoId").orEmpty()
+                        VideoPlayerScreen(
+                            videoId = vid,
+                            detailState = videoDetail,
+                            playerState = ytState,
+                            controller = viewModel.youTubePlayerController,
+                            isInPipMode = isInPipMode,
+                            isPipSupported = isPipSupported,
+                            isFavorite = "yt:$vid" in favoriteIds,
+                            onBack = {
+                                viewModel.setVideoFullscreen(false)
+                                onFullscreenChanged(false)
+                                navController.popBackStack()
+                            },
+                            onBeforePlaybackStart = { viewModel.pauseAudioFocusForYouTube() },
+                            onToggleFullscreen = {
+                                val nextFs = !videoDetail.isFullscreen
+                                viewModel.setVideoFullscreen(nextFs)
+                                onFullscreenChanged(nextFs)
+                            },
+                            onEnterPip = onEnterPip,
+                            onOpenChannel = navigateToChannel,
+                            onToggleFavorite = { viewModel.toggleFavorite(it) },
+                            onAddToPlaylist = { playlistTargetTrack = it },
+                        )
+                    }
+
+                    composable(
+                        route = "channel/{channelId}",
+                        arguments = listOf(navArgument("channelId") { type = NavType.StringType }),
+                    ) { entry ->
+                        val cid = URLDecoder.decode(entry.arguments?.getString("channelId").orEmpty(), "UTF-8")
+                        ChannelDetailScreen(
+                            channelId = cid,
+                            result = channelDetail,
+                            isSubscribed = subscribedFeeds.any { it.youtubeId == cid },
+                            favoriteIds = favoriteIds,
+                            onBack = { navController.popBackStack() },
+                            onToggleSubscribe = { id ->
+                                val existing = subscribedFeeds.firstOrNull { it.youtubeId == id }
+                                if (existing != null) viewModel.removeFeed(existing.id)
+                                else viewModel.subscribeYouTubeFeed(id)
+                            },
+                            onOpenVideo = navigateToVideo,
+                            onToggleFavorite = { viewModel.toggleFavorite(it) },
+                            onAddToPlaylist = { playlistTargetTrack = it },
+                            contentPadding = innerPadding,
+                        )
+                    }
+
+                    composable(
+                        route = "artist/{artistId}",
+                        arguments = listOf(navArgument("artistId") { type = NavType.StringType }),
+                    ) {
+                        ArtistDetailScreen(
+                            result = artistDetail,
+                            favoriteIds = favoriteIds,
+                            onBack = { navController.popBackStack() },
+                            onOpenAlbum = navigateToAlbum,
+                            onPlayTracks = { list, idx ->
+                                viewModel.playAudioTracks(list, idx)
+                                showNowPlaying = true
+                            },
+                            onToggleFavorite = { viewModel.toggleFavorite(it) },
+                            onAddToPlaylist = { playlistTargetTrack = it },
+                            onEnqueueNext = { viewModel.enqueueNext(it) },
+                            onDownloadTrack = { viewModel.downloadAuthorizedTrack(it) },
+                            contentPadding = innerPadding,
+                        )
+                    }
+
+                    composable(
+                        route = "album/{albumId}",
+                        arguments = listOf(navArgument("albumId") { type = NavType.StringType }),
+                    ) {
+                        AlbumDetailScreen(
+                            result = albumDetail,
+                            favoriteIds = favoriteIds,
+                            onBack = { navController.popBackStack() },
+                            onPlayTracks = { list, idx ->
+                                viewModel.playAudioTracks(list, idx)
+                                showNowPlaying = true
+                            },
+                            onToggleFavorite = { viewModel.toggleFavorite(it) },
+                            onAddToPlaylist = { playlistTargetTrack = it },
+                            onEnqueueNext = { viewModel.enqueueNext(it) },
+                            contentPadding = innerPadding,
+                        )
+                    }
+
+                    composable(
+                        route = "playlist/{playlistId}",
+                        arguments = listOf(navArgument("playlistId") { type = NavType.StringType }),
+                    ) { entry ->
+                        val pid = URLDecoder.decode(entry.arguments?.getString("playlistId").orEmpty(), "UTF-8")
+                        val pl = playlists.firstOrNull { it.id == pid }
+                        PlaylistDetailScreen(
+                            playlist = pl,
+                            onBack = { navController.popBackStack() },
+                            onRenamePlaylist = { id, title -> viewModel.renamePlaylist(id, title) },
+                            onPlayAudioTracks = { list, idx ->
+                                viewModel.playAudioTracks(list, idx)
+                                showNowPlaying = true
+                            },
+                            onOpenVideo = navigateToVideo,
+                            onMoveItem = { id, from, to -> viewModel.movePlaylistTrack(id, from, to) },
+                            onRemoveItem = { id, tid -> viewModel.removeTrackFromPlaylist(id, tid) },
+                            contentPadding = innerPadding,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showNowPlaying) {
+            ModalBottomSheet(
+                onDismissRequest = { showNowPlaying = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = WaveChordPalette.ObsidianCanvas,
+                dragHandle = null,
+            ) {
+                NowPlayingSheet(
+                    state = musicState,
+                    lyrics = lyrics,
+                    isLyricsLoading = isLyricsLoading,
+                    dynamicAccent = dynamicAccent,
+                    favoriteIds = favoriteIds,
+                    onClose = { showNowPlaying = false },
+                    onTogglePlayPause = { viewModel.playbackController.togglePlayPause() },
+                    onSeekTo = { viewModel.playbackController.seekTo(it) },
+                    onSkipPrevious = { viewModel.playbackController.skipPrevious() },
+                    onSkipNext = { viewModel.playbackController.skipNext() },
+                    onToggleShuffle = { viewModel.playbackController.toggleShuffle() },
+                    onCycleRepeat = { viewModel.playbackController.cycleRepeatMode() },
+                    onToggleFavorite = { viewModel.toggleFavorite(it) },
+                    onAddToPlaylist = { playlistTargetTrack = it },
+                    onJumpQueueIndex = { viewModel.playbackController.jumpToQueueIndex(it) },
+                    onMoveQueueItem = { f, t -> viewModel.playbackController.moveQueueItem(f, t) },
+                    onRemoveQueueItem = { viewModel.playbackController.removeQueueItem(it) },
+                    onCrossfadeChanged = { viewModel.setCrossfadeSeconds(it) },
+                    onEqualizerEnabledChanged = { viewModel.updateEqualizerEnabled(it) },
+                    onEqualizerPresetSelected = { viewModel.selectEqualizerPreset(it) },
+                    onEqualizerBandChanged = { idx, db -> viewModel.updateEqualizerBand(idx, db) },
+                )
+            }
+        }
+
+        if (showAuthSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showAuthSheet = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = WaveChordPalette.ObsidianCanvas,
+            ) {
+                AuthAccountSheet(
+                    authVault = authVault,
+                    authBanner = authBanner,
+                    vaultDiagnostics = viewModel.vaultDiagnostics,
+                    onSignInWithGoogle = {
+                        activity?.let { viewModel.signInWithCredentialManager(it) }
+                    },
+                    onConnectYouTubeOAuth = onLaunchYouTubeOAuth,
+                    onSwitchAccount = { viewModel.switchAccount(it) },
+                    onLogoutAccount = { viewModel.logoutAccount(it) },
+                    onLogoutAll = { viewModel.logoutAllAccounts() },
+                    onDismissBanner = { viewModel.clearAuthBanner() },
+                    onClose = { showAuthSheet = false },
+                )
+            }
+        }
+
+        playlistTargetTrack?.let { target ->
+            AddToPlaylistDialog(
+                track = target,
+                playlists = playlists,
+                onDismiss = { playlistTargetTrack = null },
+                onSelectPlaylist = { pid ->
+                    viewModel.addTrackToPlaylist(pid, target)
+                    playlistTargetTrack = null
+                },
+                onCreateAndAdd = { name ->
+                    viewModel.createPlaylist(name, initialTrack = target)
+                    playlistTargetTrack = null
+                },
+            )
+        }
+    }
+}

@@ -1,0 +1,729 @@
+package com.wavechord.app.data
+
+import android.net.Uri
+import com.wavechord.core.auth.EncryptedSessionStore
+import com.wavechord.core.auth.GoogleAuthManager
+import com.wavechord.core.database.AppSettingsEntity
+import com.wavechord.core.database.DiscoveryCacheEntity
+import com.wavechord.core.database.FavoriteEntity
+import com.wavechord.core.database.LyricsCacheEntity
+import com.wavechord.core.database.PlaybackHistoryEntity
+import com.wavechord.core.database.PlaylistEntity
+import com.wavechord.core.database.PlaylistEntryEntity
+import com.wavechord.core.database.SubscribedFeedEntity
+import com.wavechord.core.database.WaveChordDatabase
+import com.wavechord.core.library.AuthorizedDownloadManager
+import com.wavechord.core.library.LocalMediaScanner
+import com.wavechord.core.model.AlbumDetailModel
+import com.wavechord.core.model.AlbumSummary
+import com.wavechord.core.model.AppSettingsState
+import com.wavechord.core.model.ArtistDetailModel
+import com.wavechord.core.model.AuthTier
+import com.wavechord.core.model.ChannelDetailModel
+import com.wavechord.core.model.LyricLine
+import com.wavechord.core.model.LyricsDocument
+import com.wavechord.core.model.MediaSourceKind
+import com.wavechord.core.model.MediaTrack
+import com.wavechord.core.model.OfflineDownloadItem
+import com.wavechord.core.model.ParsedYouTubeTarget
+import com.wavechord.core.model.PlaylistModel
+import com.wavechord.core.model.ProviderId
+import com.wavechord.core.model.VideoDetailModel
+import com.wavechord.core.model.YouTubeFeedSource
+import com.wavechord.core.model.YouTubeFeedType
+import com.wavechord.core.model.YouTubeUrlParser
+import com.wavechord.core.network.AudiusProvider
+import com.wavechord.core.network.ITunesCatalogProvider
+import com.wavechord.core.network.InternetArchiveProvider
+import com.wavechord.core.network.LrcLibProvider
+import com.wavechord.core.network.MusicBrainzProvider
+import com.wavechord.core.network.YouTubeDataApiProvider
+import com.wavechord.core.network.YouTubeOEmbedProvider
+import com.wavechord.core.network.YouTubeRssFeedProvider
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+data class FeedShelf(
+    val feed: YouTubeFeedSource,
+    val videos: List<MediaTrack>,
+    val error: String? = null,
+)
+
+data class DiscoverySnapshot(
+    val youTubeShelves: List<FeedShelf> = emptyList(),
+    val audiusTrending: List<MediaTrack> = emptyList(),
+    val internetArchiveFeatured: List<MediaTrack> = emptyList(),
+    val providerNotes: List<String> = emptyList(),
+)
+
+sealed interface YouTubeSearchCapabilityStatus {
+    data object ReadyWithApiKey : YouTubeSearchCapabilityStatus
+    data object ReadyWithOAuth : YouTubeSearchCapabilityStatus
+    data object RequiresOptionalKeyOrOAuth : YouTubeSearchCapabilityStatus
+}
+
+data class UnifiedSearchResult(
+    val query: String,
+    val youTubeStatus: YouTubeSearchCapabilityStatus,
+    val youTubeApiVideos: List<MediaTrack> = emptyList(),
+    val youTubeFeedMatches: List<MediaTrack> = emptyList(),
+    val youTubeDirectTarget: MediaTrack? = null,
+    val audiusTracks: List<MediaTrack> = emptyList(),
+    val iTunesPreviews: List<MediaTrack> = emptyList(),
+    val internetArchiveTracks: List<MediaTrack> = emptyList(),
+    val localTracks: List<MediaTrack> = emptyList(),
+    val artists: List<ArtistDetailModel> = emptyList(),
+    val albums: List<AlbumSummary> = emptyList(),
+    val errors: List<String> = emptyList(),
+)
+
+class WaveChordRepository(
+    private val database: WaveChordDatabase,
+    private val sessionStore: EncryptedSessionStore,
+    private val authManager: GoogleAuthManager,
+    private val youTubeRss: YouTubeRssFeedProvider,
+    private val youTubeOEmbed: YouTubeOEmbedProvider,
+    private val youTubeDataApi: YouTubeDataApiProvider,
+    private val audius: AudiusProvider,
+    private val musicBrainz: MusicBrainzProvider,
+    private val iTunes: ITunesCatalogProvider,
+    private val internetArchive: InternetArchiveProvider,
+    private val lrcLib: LrcLibProvider,
+    private val localMediaScanner: LocalMediaScanner,
+    private val downloadManager: AuthorizedDownloadManager,
+    private val buildYouTubeApiKey: String = "",
+) {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    val settingsFlow: Flow<AppSettingsState> = combine(
+        database.settingsDao().observe(),
+        sessionStore.state,
+    ) { row, vault ->
+        val base = row?.settingsJson?.let {
+            runCatching { json.decodeFromString<AppSettingsState>(it) }.getOrNull()
+        } ?: AppSettingsState()
+        base.copy(
+            hasCustomYouTubeApiKey = !vault.customYouTubeApiKey.isNullOrBlank() || buildYouTubeApiKey.isNotBlank(),
+            hasCustomOAuthClientId = !vault.customOAuthClientId.isNullOrBlank() || !authManager.effectiveOAuthClientId().isNullOrBlank(),
+        )
+    }
+
+    val subscribedFeedsFlow: Flow<List<YouTubeFeedSource>> =
+        database.feedDao().observeAll().map { rows ->
+            rows.map {
+                YouTubeFeedSource(
+                    id = it.id,
+                    title = it.title,
+                    feedType = runCatching { YouTubeFeedType.valueOf(it.feedType) }.getOrDefault(YouTubeFeedType.CHANNEL),
+                    youtubeId = it.youtubeId,
+                    authorName = it.authorName,
+                    isPinnedDefault = it.isPinnedDefault,
+                )
+            }
+        }
+
+    val localTracksFlow: Flow<List<MediaTrack>> = localMediaScanner.observeLocalTracks()
+
+    val favoritesFlow: Flow<List<MediaTrack>> = database.favoriteDao().observeAll().map { list ->
+        list.mapNotNull { row -> runCatching { json.decodeFromString<MediaTrack>(row.trackJson) }.getOrNull() }
+    }
+
+    val favoriteIdsFlow: Flow<Set<String>> = database.favoriteDao().observeAll().map { list ->
+        list.map { it.trackId }.toSet()
+    }
+
+    val historyFlow: Flow<List<MediaTrack>> = database.historyDao().observeRecent().map { list ->
+        list.mapNotNull { row -> runCatching { json.decodeFromString<MediaTrack>(row.trackJson) }.getOrNull() }
+            .distinctBy { it.id }
+    }
+
+    val downloadsFlow: Flow<List<OfflineDownloadItem>> = downloadManager.observeDownloads()
+
+    val playlistsFlow: Flow<List<PlaylistModel>> = database.playlistDao().observePlaylists().map { list ->
+        list.map { pl ->
+            val entries = database.playlistDao().getEntries(pl.id)
+            val tracks = entries.mapNotNull { e ->
+                runCatching { json.decodeFromString<MediaTrack>(e.trackJson) }.getOrNull()
+            }
+            PlaylistModel(
+                id = pl.id,
+                title = pl.title,
+                description = pl.description,
+                isYouTubeRemote = pl.isYouTubeRemote,
+                remotePlaylistId = pl.remotePlaylistId,
+                items = tracks,
+                createdAtMs = pl.createdAtMs,
+                updatedAtMs = pl.updatedAtMs,
+            )
+        }
+    }
+
+    suspend fun currentSettings(): AppSettingsState {
+        val row = database.settingsDao().get()
+        val base = row?.settingsJson?.let {
+            runCatching { json.decodeFromString<AppSettingsState>(it) }.getOrNull()
+        } ?: AppSettingsState()
+        val vault = sessionStore.current()
+        return base.copy(
+            hasCustomYouTubeApiKey = !vault.customYouTubeApiKey.isNullOrBlank() || buildYouTubeApiKey.isNotBlank(),
+            hasCustomOAuthClientId = !vault.customOAuthClientId.isNullOrBlank() || !authManager.effectiveOAuthClientId().isNullOrBlank(),
+        )
+    }
+
+    suspend fun updateSettings(transform: (AppSettingsState) -> AppSettingsState) {
+        val next = transform(currentSettings())
+        database.settingsDao().upsert(AppSettingsEntity(settingsJson = json.encodeToString(next)))
+    }
+
+    fun effectiveYouTubeApiKey(): String? =
+        sessionStore.current().customYouTubeApiKey?.takeIf { it.isNotBlank() }
+            ?: buildYouTubeApiKey.takeIf { it.isNotBlank() }
+
+    suspend fun seedDefaultFeedsIfEmpty() {
+        val existing = database.feedDao().getAll()
+        if (existing.isNotEmpty()) return
+        val defaults = listOf(
+            SubscribedFeedEntity(
+                id = "pl:PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
+                title = "YouTube Music Global Top Songs",
+                feedType = YouTubeFeedType.PLAYLIST.name,
+                youtubeId = "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i",
+                authorName = "YouTube Charts",
+                isPinnedDefault = true,
+            ),
+            SubscribedFeedEntity(
+                id = "ch:UC4eYXhJI4-7wSWc8UNRwD4A",
+                title = "NPR Music",
+                feedType = YouTubeFeedType.CHANNEL.name,
+                youtubeId = "UC4eYXhJI4-7wSWc8UNRwD4A",
+                authorName = "NPR Music",
+                isPinnedDefault = true,
+            ),
+            SubscribedFeedEntity(
+                id = "ch:UC3I2GFN_F8WudD_2jUZbojA",
+                title = "KEXP Live Sessions",
+                feedType = YouTubeFeedType.CHANNEL.name,
+                youtubeId = "UC3I2GFN_F8WudD_2jUZbojA",
+                authorName = "KEXP",
+                isPinnedDefault = true,
+            ),
+            SubscribedFeedEntity(
+                id = "ch:UC2Qw1dzXDBAZPwS7zm37g8g",
+                title = "COLORS Studio",
+                feedType = YouTubeFeedType.CHANNEL.name,
+                youtubeId = "UC2Qw1dzXDBAZPwS7zm37g8g",
+                authorName = "COLORS",
+                isPinnedDefault = true,
+            ),
+            SubscribedFeedEntity(
+                id = "ch:UCSJ4gkVC6NrvII8umztf0Ow",
+                title = "Lofi Girl",
+                feedType = YouTubeFeedType.CHANNEL.name,
+                youtubeId = "UCSJ4gkVC6NrvII8umztf0Ow",
+                authorName = "Lofi Girl",
+                isPinnedDefault = false,
+            ),
+        )
+        database.feedDao().insertAllIgnore(defaults)
+    }
+
+    suspend fun loadDiscoveryHome(forceRefresh: Boolean = false): DiscoverySnapshot = coroutineScope {
+        val settings = currentSettings()
+        val enabled = settings.enabledProviders
+        val feeds = database.feedDao().getAll().map {
+            YouTubeFeedSource(
+                id = it.id,
+                title = it.title,
+                feedType = runCatching { YouTubeFeedType.valueOf(it.feedType) }.getOrDefault(YouTubeFeedType.CHANNEL),
+                youtubeId = it.youtubeId,
+                authorName = it.authorName,
+                isPinnedDefault = it.isPinnedDefault,
+            )
+        }
+
+        val notes = mutableListOf<String>()
+
+        val shelvesDeferred = if (ProviderId.YOUTUBE_RSS in enabled) {
+            feeds.map { feed ->
+                async {
+                    val cacheKey = "rss:${feed.id}"
+                    val cached = if (!forceRefresh) readFreshCache<List<MediaTrack>>(cacheKey) else null
+                    if (cached != null) {
+                        FeedShelf(feed, cached)
+                    } else {
+                        val res = youTubeRss.fetchFeed(feed)
+                        res.fold(
+                            onSuccess = { parsed ->
+                                val list = parsed.entries.take(12)
+                                writeCache(cacheKey, ProviderId.YOUTUBE_RSS.name, list, TTL_SHORT_MS)
+                                FeedShelf(feed.copy(title = parsed.feedTitle), list)
+                            },
+                            onFailure = { err ->
+                                val stale = readStaleCache<List<MediaTrack>>(cacheKey).orEmpty()
+                                FeedShelf(feed, stale, if (stale.isEmpty()) err.message else null)
+                            },
+                        )
+                    }
+                }
+            }
+        } else {
+            emptyList()
+        }
+
+        val audiusDeferred = async {
+            if (ProviderId.AUDIUS !in enabled) return@async emptyList()
+            val cacheKey = "audius:trending"
+            if (!forceRefresh) readFreshCache<List<MediaTrack>>(cacheKey)?.let { return@async it }
+            audius.trending(16).fold(
+                onSuccess = { list ->
+                    writeCache(cacheKey, ProviderId.AUDIUS.name, list, TTL_SHORT_MS)
+                    list
+                },
+                onFailure = { err ->
+                    notes.add("Audius trending unavailable: ${err.message}")
+                    readStaleCache<List<MediaTrack>>(cacheKey).orEmpty()
+                },
+            )
+        }
+
+        val iaDeferred = async {
+            if (ProviderId.INTERNET_ARCHIVE !in enabled) return@async emptyList()
+            val cacheKey = "ia:featured"
+            if (!forceRefresh) readFreshCache<List<MediaTrack>>(cacheKey)?.let { return@async it }
+            internetArchive.trending(10).fold(
+                onSuccess = { list ->
+                    writeCache(cacheKey, ProviderId.INTERNET_ARCHIVE.name, list, TTL_LONG_MS)
+                    list
+                },
+                onFailure = { err ->
+                    notes.add("Internet Archive unavailable: ${err.message}")
+                    readStaleCache<List<MediaTrack>>(cacheKey).orEmpty()
+                },
+            )
+        }
+
+        DiscoverySnapshot(
+            youTubeShelves = shelvesDeferred.awaitAll(),
+            audiusTrending = audiusDeferred.await(),
+            internetArchiveFeatured = iaDeferred.await(),
+            providerNotes = notes,
+        )
+    }
+
+    suspend fun searchUnified(query: String): UnifiedSearchResult = coroutineScope {
+        val q = query.trim()
+        val settings = currentSettings()
+        val enabled = settings.enabledProviders
+        val apiKey = effectiveYouTubeApiKey()
+        val oauthToken = authManager.ensureValidYouTubeAccessToken()
+
+        val ytStatus = when {
+            !oauthToken.isNullOrBlank() -> YouTubeSearchCapabilityStatus.ReadyWithOAuth
+            !apiKey.isNullOrBlank() -> YouTubeSearchCapabilityStatus.ReadyWithApiKey
+            else -> YouTubeSearchCapabilityStatus.RequiresOptionalKeyOrOAuth
+        }
+
+        val parsedTarget = YouTubeUrlParser.parse(q)
+        val directVideoDeferred = async {
+            if (parsedTarget is ParsedYouTubeTarget.Video && ProviderId.YOUTUBE_OEMBED in enabled) {
+                youTubeOEmbed.fetchVideoOEmbed(parsedTarget.videoId).getOrNull()?.let { d ->
+                    MediaTrack(
+                        id = "yt:${d.videoId}",
+                        title = d.title,
+                        artist = d.channelTitle,
+                        artworkUrl = d.thumbnailUrl,
+                        sourceKind = MediaSourceKind.YOUTUBE_VIDEO,
+                        youtubeVideoId = d.videoId,
+                        channelTitle = d.channelTitle,
+                        licenseLabel = "YouTube oEmbed (No API Key)",
+                    )
+                }
+            } else {
+                null
+            }
+        }
+
+        val ytApiDeferred = async {
+            if (ProviderId.YOUTUBE_DATA_API_V3 in enabled &&
+                ytStatus != YouTubeSearchCapabilityStatus.RequiresOptionalKeyOrOAuth &&
+                q.isNotBlank()
+            ) {
+                youTubeDataApi.searchVideos(q, oauthToken, apiKey, maxResults = 15)
+            } else {
+                null
+            }
+        }
+
+        val audiusTracksDeferred = async {
+            if (ProviderId.AUDIUS in enabled && q.isNotBlank()) audius.searchTracks(q, 15) else Result.success(emptyList())
+        }
+        val audiusArtistsDeferred = async {
+            if (ProviderId.AUDIUS in enabled && q.isNotBlank()) audius.searchArtists(q, 6) else Result.success(emptyList())
+        }
+        val iTunesDeferred = async {
+            if (ProviderId.ITUNES_PREVIEWS in enabled && q.isNotBlank()) iTunes.searchSongs(q, 12) else Result.success(emptyList())
+        }
+        val iTunesAlbumsDeferred = async {
+            if (ProviderId.ITUNES_PREVIEWS in enabled && q.isNotBlank()) iTunes.searchAlbums(q, 8) else Result.success(emptyList())
+        }
+        val mbArtistsDeferred = async {
+            if (ProviderId.MUSICBRAINZ in enabled && q.isNotBlank()) musicBrainz.searchArtists(q, 5) else Result.success(emptyList())
+        }
+        val mbAlbumsDeferred = async {
+            if (ProviderId.MUSICBRAINZ in enabled && q.isNotBlank()) musicBrainz.searchAlbums(q, 6) else Result.success(emptyList())
+        }
+        val iaDeferred = async {
+            if (ProviderId.INTERNET_ARCHIVE in enabled && q.isNotBlank()) internetArchive.searchTracks(q, 8) else Result.success(emptyList())
+        }
+        val localDeferred = async {
+            if (q.isNotBlank()) {
+                database.localTrackDao().search(q).map { entity ->
+                    with(localMediaScanner) {
+                        LocalMediaScanner.run { entity.toMediaTrack() }
+                    }
+                }
+            } else {
+                emptyList()
+            }
+        }
+
+        // Local search over cached YouTube RSS feed entries (works 100% offline/no-key)
+        val cachedRssMatches = if (q.isNotBlank()) {
+            database.feedDao().getAll().flatMap { f ->
+                readStaleCache<List<MediaTrack>>("rss:${f.id}").orEmpty()
+            }.filter {
+                it.title.contains(q, ignoreCase = true) ||
+                    it.artist.contains(q, ignoreCase = true)
+            }.distinctBy { it.id }
+        } else {
+            emptyList()
+        }
+
+        val errors = mutableListOf<String>()
+        val ytRes = ytApiDeferred.await()?.onFailure { errors.add("YouTube Data API: ${it.message}") }?.getOrNull().orEmpty()
+        val audRes = audiusTracksDeferred.await().onFailure { errors.add("Audius: ${it.message}") }.getOrNull().orEmpty()
+        val audArtists = audiusArtistsDeferred.await().getOrNull().orEmpty()
+        val itunesRes = iTunesDeferred.await().onFailure { errors.add("iTunes: ${it.message}") }.getOrNull().orEmpty()
+        val itunesAlbums = iTunesAlbumsDeferred.await().getOrNull().orEmpty()
+        val mbArtists = mbArtistsDeferred.await().getOrNull().orEmpty()
+        val mbAlbums = mbAlbumsDeferred.await().getOrNull().orEmpty()
+        val iaRes = iaDeferred.await().onFailure { errors.add("Internet Archive: ${it.message}") }.getOrNull().orEmpty()
+
+        UnifiedSearchResult(
+            query = q,
+            youTubeStatus = ytStatus,
+            youTubeApiVideos = ytRes,
+            youTubeFeedMatches = cachedRssMatches,
+            youTubeDirectTarget = directVideoDeferred.await(),
+            audiusTracks = audRes,
+            iTunesPreviews = itunesRes,
+            internetArchiveTracks = iaRes,
+            localTracks = localDeferred.await(),
+            artists = (audArtists + mbArtists).distinctBy { it.id },
+            albums = (itunesAlbums + mbAlbums).distinctBy { it.id },
+            errors = errors,
+        )
+    }
+
+    suspend fun resolveVideoDetail(videoId: String): Result<VideoDetailModel> {
+        val apiKey = effectiveYouTubeApiKey()
+        val oauth = authManager.ensureValidYouTubeAccessToken()
+        if (!oauth.isNullOrBlank() || !apiKey.isNullOrBlank()) {
+            val apiRes = youTubeDataApi.fetchVideoDetails(videoId, oauth, apiKey)
+            if (apiRes.isSuccess) return apiRes
+        }
+        return youTubeOEmbed.fetchVideoOEmbed(videoId)
+    }
+
+    suspend fun resolveChannelDetail(channelId: String): Result<ChannelDetailModel> = coroutineScope {
+        val feed = YouTubeFeedSource(
+            id = "ch:$channelId",
+            title = channelId,
+            feedType = YouTubeFeedType.CHANNEL,
+            youtubeId = channelId,
+        )
+        val rssDeferred = async { youTubeRss.fetchFeed(feed) }
+        val apiKey = effectiveYouTubeApiKey()
+        val oauth = authManager.ensureValidYouTubeAccessToken()
+        val apiDeferred = async {
+            if (!oauth.isNullOrBlank() || !apiKey.isNullOrBlank()) {
+                youTubeDataApi.fetchChannelDetails(channelId, oauth, apiKey)
+            } else {
+                null
+            }
+        }
+
+        val rss = rssDeferred.await()
+        val api = apiDeferred.await()?.getOrNull()
+        val recentVideos = rss.getOrNull()?.entries.orEmpty()
+        if (api != null) {
+            Result.success(api.copy(recentVideos = recentVideos))
+        } else {
+            rss.map { parsed ->
+                ChannelDetailModel(
+                    channelId = channelId,
+                    title = parsed.authorName ?: parsed.feedTitle,
+                    description = "Channel video feed loaded via official public YouTube Atom RSS (No API key required). Connect OAuth or an optional API key for subscriber counts.",
+                    thumbnailUrl = recentVideos.firstOrNull()?.artworkUrl,
+                    recentVideos = recentVideos,
+                    authTierUsed = AuthTier.NO_KEY,
+                )
+            }
+        }
+    }
+
+    suspend fun subscribeYouTubeFeedInput(rawInput: String): Result<YouTubeFeedSource> {
+        val target = YouTubeUrlParser.parse(rawInput)
+            ?: return Result.failure(
+                IllegalArgumentException("Enter a valid YouTube channel ID (UC...), playlist ID (PL...), or channel/playlist URL."),
+            )
+        val feed = when (target) {
+            is ParsedYouTubeTarget.Channel -> YouTubeFeedSource(
+                id = "ch:${target.channelId}",
+                title = target.channelId,
+                feedType = YouTubeFeedType.CHANNEL,
+                youtubeId = target.channelId,
+            )
+            is ParsedYouTubeTarget.Playlist -> YouTubeFeedSource(
+                id = "pl:${target.playlistId}",
+                title = target.playlistId,
+                feedType = YouTubeFeedType.PLAYLIST,
+                youtubeId = target.playlistId,
+            )
+            is ParsedYouTubeTarget.Video -> return Result.failure(
+                IllegalArgumentException("That is a video ID/URL — open it in Video Player or enter a Channel/Playlist URL to subscribe."),
+            )
+        }
+        val parsed = youTubeRss.fetchFeed(feed).getOrElse { return Result.failure(it) }
+        val namedFeed = feed.copy(title = parsed.feedTitle, authorName = parsed.authorName)
+        database.feedDao().upsert(
+            SubscribedFeedEntity(
+                id = namedFeed.id,
+                title = namedFeed.title,
+                feedType = namedFeed.feedType.name,
+                youtubeId = namedFeed.youtubeId,
+                authorName = namedFeed.authorName,
+                isPinnedDefault = false,
+            ),
+        )
+        writeCache("rss:${namedFeed.id}", ProviderId.YOUTUBE_RSS.name, parsed.entries.take(12), TTL_SHORT_MS)
+        return Result.success(namedFeed)
+    }
+
+    suspend fun removeFeed(feedId: String) {
+        database.feedDao().deleteById(feedId)
+    }
+
+    suspend fun loadArtistDetail(artistId: String): Result<ArtistDetailModel> = when {
+        artistId.startsWith("audius:") -> audius.fetchArtistDetail(artistId)
+        artistId.startsWith("itunes-artist:") -> iTunes.lookupArtist(artistId)
+        artistId.startsWith("mb-artist:") -> musicBrainz.fetchArtistDetail(artistId)
+        else -> Result.failure(IllegalArgumentException("Unsupported artist identifier"))
+    }
+
+    suspend fun loadAlbumDetail(albumId: String): Result<AlbumDetailModel> = when {
+        albumId.startsWith("itunes-album:") -> iTunes.lookupAlbum(albumId)
+        albumId.startsWith("mb-rg:") -> musicBrainz.fetchAlbumDetail(albumId)
+        else -> Result.failure(IllegalArgumentException("Unsupported album identifier"))
+    }
+
+    suspend fun loadLyricsForTrack(track: MediaTrack): LyricsDocument? {
+        localMediaScanner.readSidecarLyrics(track)?.let { return it }
+        database.lyricsCacheDao().get(track.id)?.let { cached ->
+            val lines = runCatching { json.decodeFromString<List<LyricLine>>(cached.syncedLinesJson) }
+                .getOrDefault(emptyList())
+            return LyricsDocument(
+                trackKey = track.id,
+                providerName = cached.providerName,
+                syncedLines = lines,
+                plainLyrics = cached.plainLyrics,
+            )
+        }
+        val settings = currentSettings()
+        if (ProviderId.LRCLIB !in settings.enabledProviders) return null
+        val durationSec = (track.durationMs / 1000L).toInt().takeIf { it > 0 }
+        val doc = lrcLib.findLyrics(
+            trackKey = track.id,
+            title = track.title,
+            artist = track.artist,
+            album = track.album,
+            durationSeconds = durationSec,
+        ).getOrNull() ?: return null
+
+        database.lyricsCacheDao().upsert(
+            LyricsCacheEntity(
+                trackKey = track.id,
+                providerName = doc.providerName,
+                syncedLinesJson = json.encodeToString(doc.syncedLines),
+                plainLyrics = doc.plainLyrics,
+                fetchedAtMs = System.currentTimeMillis(),
+            ),
+        )
+        return doc
+    }
+
+    suspend fun scanLocalMusic(): Result<List<MediaTrack>> {
+        val settings = currentSettings()
+        return localMediaScanner.scanMediaStore(settings.filterNonMusicAudio)
+    }
+
+    suspend fun scanSafFolder(treeUri: Uri): Result<List<MediaTrack>> =
+        localMediaScanner.scanSafFolder(treeUri)
+
+    suspend fun toggleFavorite(track: MediaTrack): Boolean {
+        val currentlyFav = database.favoriteDao().isFavorite(track.id)
+        if (currentlyFav) {
+            database.favoriteDao().delete(track.id)
+            return false
+        } else {
+            database.favoriteDao().upsert(
+                FavoriteEntity(
+                    trackId = track.id,
+                    trackJson = json.encodeToString(track),
+                    likedAtMs = System.currentTimeMillis(),
+                ),
+            )
+            return true
+        }
+    }
+
+    suspend fun recordPlayed(track: MediaTrack) {
+        database.historyDao().deleteByTrackId(track.id)
+        database.historyDao().insert(
+            PlaybackHistoryEntity(
+                trackId = track.id,
+                trackJson = json.encodeToString(track),
+                playedAtMs = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    suspend fun createPlaylist(title: String, description: String = "", initialTrack: MediaTrack? = null): PlaylistModel {
+        val id = "pl_${UUID.randomUUID().toString().take(8)}"
+        val now = System.currentTimeMillis()
+        val entity = PlaylistEntity(
+            id = id,
+            title = title.trim().ifBlank { "Untitled Playlist" },
+            description = description.trim(),
+            createdAtMs = now,
+            updatedAtMs = now,
+        )
+        database.playlistDao().upsertPlaylist(entity)
+        if (initialTrack != null) {
+            addTrackToPlaylist(id, initialTrack)
+        }
+        return PlaylistModel(id = id, title = entity.title, description = entity.description, createdAtMs = now, updatedAtMs = now)
+    }
+
+    suspend fun renamePlaylist(playlistId: String, newTitle: String) {
+        val existing = database.playlistDao().getPlaylist(playlistId) ?: return
+        database.playlistDao().upsertPlaylist(
+            existing.copy(
+                title = newTitle.trim().ifBlank { existing.title },
+                updatedAtMs = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    suspend fun deletePlaylist(playlistId: String) {
+        database.playlistDao().deletePlaylist(playlistId)
+    }
+
+    suspend fun addTrackToPlaylist(playlistId: String, track: MediaTrack) {
+        val existing = database.playlistDao().getEntries(playlistId)
+        if (existing.any { it.trackId == track.id }) return
+        database.playlistDao().insertEntry(
+            PlaylistEntryEntity(
+                playlistId = playlistId,
+                position = existing.size,
+                trackId = track.id,
+                trackJson = json.encodeToString(track),
+            ),
+        )
+        database.playlistDao().getPlaylist(playlistId)?.let { pl ->
+            database.playlistDao().upsertPlaylist(pl.copy(updatedAtMs = System.currentTimeMillis()))
+        }
+    }
+
+    suspend fun removeTrackFromPlaylist(playlistId: String, trackId: String) {
+        val remaining = database.playlistDao().getEntries(playlistId).filterNot { it.trackId == trackId }
+        database.playlistDao().replaceEntries(playlistId, remaining)
+    }
+
+    suspend fun movePlaylistTrack(playlistId: String, fromIndex: Int, toIndex: Int) {
+        val mutable = database.playlistDao().getEntries(playlistId).toMutableList()
+        if (fromIndex !in mutable.indices || toIndex !in mutable.indices) return
+        val moved = mutable.removeAt(fromIndex)
+        mutable.add(toIndex, moved)
+        database.playlistDao().replaceEntries(playlistId, mutable)
+    }
+
+    suspend fun importYouTubeOAuthPlaylists(): Result<List<PlaylistModel>> {
+        val token = authManager.ensureValidYouTubeAccessToken()
+            ?: return Result.failure(IllegalStateException("Connect YouTube OAuth first to import your YouTube playlists."))
+        val remote = youTubeDataApi.fetchUserPlaylists(token).getOrElse { return Result.failure(it) }
+        val now = System.currentTimeMillis()
+        remote.forEach { pl ->
+            database.playlistDao().upsertPlaylist(
+                PlaylistEntity(
+                    id = pl.id,
+                    title = pl.title,
+                    description = pl.description,
+                    isYouTubeRemote = true,
+                    remotePlaylistId = pl.remotePlaylistId,
+                    createdAtMs = now,
+                    updatedAtMs = now,
+                ),
+            )
+        }
+        return Result.success(remote)
+    }
+
+    suspend fun enqueueDownload(track: MediaTrack): Result<Unit> {
+        val settings = currentSettings()
+        return downloadManager.enqueueDownload(track, wifiOnly = settings.wifiOnlyDownloads)
+    }
+
+    suspend fun cancelOrDeleteDownload(trackId: String) {
+        downloadManager.cancelOrDelete(trackId)
+    }
+
+    private suspend inline fun <reified T> readFreshCache(key: String): T? = withContext(Dispatchers.IO) {
+        val row = database.discoveryCacheDao().get(key) ?: return@withContext null
+        if (System.currentTimeMillis() - row.fetchedAtMs > row.ttlMs) return@withContext null
+        runCatching { json.decodeFromString<T>(row.payloadJson) }.getOrNull()
+    }
+
+    private suspend inline fun <reified T> readStaleCache(key: String): T? = withContext(Dispatchers.IO) {
+        val row = database.discoveryCacheDao().get(key) ?: return@withContext null
+        runCatching { json.decodeFromString<T>(row.payloadJson) }.getOrNull()
+    }
+
+    private suspend inline fun <reified T> writeCache(key: String, providerId: String, value: T, ttlMs: Long) {
+        withContext(Dispatchers.IO) {
+            database.discoveryCacheDao().upsert(
+                DiscoveryCacheEntity(
+                    cacheKey = key,
+                    providerId = providerId,
+                    payloadJson = json.encodeToString(value),
+                    fetchedAtMs = System.currentTimeMillis(),
+                    ttlMs = ttlMs,
+                ),
+            )
+        }
+    }
+
+    companion object {
+        private const val TTL_SHORT_MS = 15 * 60_000L
+        private const val TTL_LONG_MS = 60 * 60_000L
+    }
+}

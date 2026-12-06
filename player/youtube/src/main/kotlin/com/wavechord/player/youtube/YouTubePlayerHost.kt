@@ -1,0 +1,134 @@
+package com.wavechord.player.youtube
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.webkit.WebViewAssetLoader
+
+private class YouTubeJsBridge(
+    private val controller: YouTubePlayerController,
+    private val mainHandler: Handler = Handler(Looper.getMainLooper()),
+) {
+    @JavascriptInterface
+    fun onPlayerEvent(event: String, jsonPayload: String) {
+        mainHandler.post {
+            controller.onBridgeEvent(event, jsonPayload)
+        }
+    }
+}
+
+/**
+ * Hardened official YouTube IFrame Player API host using WebViewAssetLoader
+ * (`https://appassets.androidplatform.net`) to ensure valid HTTPS Origin + Referer headers.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun YouTubePlayerHost(
+    videoId: String,
+    controller: YouTubePlayerController,
+    onBeforePlaybackStart: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
+    val webView = remember {
+        val assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
+            .build()
+
+        WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+
+            addJavascriptInterface(YouTubeJsBridge(controller, mainHandler), "WaveChordYtBridge")
+
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): WebResourceResponse? {
+                    if (request.url.host == "appassets.androidplatform.net") {
+                        return assetLoader.shouldInterceptRequest(request.url)
+                    }
+                    return null
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): Boolean {
+                    val host = request.url.host?.lowercase().orEmpty()
+                    val isInternalEmbed = host == "appassets.androidplatform.net" ||
+                        host.endsWith("youtube.com") ||
+                        host.endsWith("youtube-nocookie.com") ||
+                        host.endsWith("googlevideo.com") ||
+                        host.endsWith("google.com")
+                    if (!isInternalEmbed) {
+                        // Never allow arbitrary external navigation inside the player WebView
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(request.url.toString()))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                        return true
+                    }
+                    return false
+                }
+            }
+
+            loadUrl("https://appassets.androidplatform.net/assets/youtube_embed.html")
+        }
+    }
+
+    val commandSink = remember(webView) {
+        object : YouTubeCommandSink {
+            override fun evaluateJs(script: String) {
+                mainHandler.post {
+                    webView.evaluateJavascript(script, null)
+                }
+            }
+        }
+    }
+
+    DisposableEffect(controller, webView) {
+        controller.attachSink(commandSink)
+        onDispose {
+            controller.detachSink(commandSink)
+            webView.stopLoading()
+            webView.destroy()
+        }
+    }
+
+    LaunchedEffect(videoId) {
+        if (videoId.isNotBlank()) {
+            onBeforePlaybackStart()
+            controller.loadVideo(videoId)
+        }
+    }
+
+    AndroidView(
+        factory = { webView },
+        modifier = modifier,
+    )
+}

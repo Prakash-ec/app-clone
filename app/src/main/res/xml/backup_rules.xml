@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="sharedpref" path="wavechord_auth.xml" />
+    <exclude domain="sharedpref" path="wavechord_secrets.xml" />
+    <exclude domain="file" path="datastore/wavechord_auth.preferences_pb" />
+</full-backup-content>

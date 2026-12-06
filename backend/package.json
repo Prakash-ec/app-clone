@@ -1,0 +1,15 @@
+{
+  "name": "wavechord-backend",
+  "version": "1.0.0",
+  "description": "Policy-compliant API-key-free metadata & optional quota-cached YouTube Data API v3 proxy for WaveChord on Render",
+  "main": "server.mjs",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test server.test.mjs"
+  }
+}
