@@ -2,6 +2,8 @@ import http from 'node:http';
 import { URL } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
+import { timingSafeEqual } from 'node:crypto';
+import { createDiscoveryService } from './discovery.mjs';
 
 const VIDEO_ID_REGEX = /^[A-Za-z0-9_-]{11}$/;
 const CHANNEL_ID_REGEX = /^UC[A-Za-z0-9_-]{20,}$/;
@@ -63,6 +65,10 @@ function extractBearerToken(req) {
   const match = /^Bearer\s+([A-Za-z0-9._~+/=-]+)$/i.exec(raw.trim());
   if (!match) return { token: null, malformed: true };
   return { token: match[1], malformed: false };
+}
+
+function timingSafeTokenEqual(left, right) {
+  return timingSafeEqual(Buffer.from(left), Buffer.from(right));
 }
 
 function decodeXml(str) {
@@ -131,6 +137,7 @@ async function parseJsonSafe(resp) {
 export function createAppServer({
   fetchImpl = globalThis.fetch,
   env = process.env,
+  discoveryService: injectedDiscoveryService = null,
 } = {}) {
   const ttlMs = (Number(env.CACHE_TTL_SECONDS) || 600) * 1000;
   const upstreamTimeoutMs = Math.max(Number(env.UPSTREAM_TIMEOUT_MS) || 8500, 1000);
@@ -160,6 +167,8 @@ export function createAppServer({
       clearTimeout(timer);
     }
   };
+
+  const discoveryService = injectedDiscoveryService || createDiscoveryService({ env, fetchImpl: fetchWithTimeout });
 
   const fetchYouTubeApi = async (apiPath, params, { bearerToken, apiKey }) => {
     const qs = new URLSearchParams(params);
@@ -241,6 +250,48 @@ export function createAppServer({
         return;
       }
 
+      if (p === '/api/feed/home') {
+        const allowedTypes = new Set(['personalized', 'latest', 'trending', 'music', 'movies', 'gaming', 'technology', 'education']);
+        const requestedType = reqUrl.searchParams.get('feedType')?.trim() || 'personalized';
+        if (!allowedTypes.has(requestedType)) {
+          sendJson(res, 400, { error: 'Unsupported feedType.' });
+          return;
+        }
+        const region = (reqUrl.searchParams.get('region')?.trim() || env.YOUTUBE_REGION_CODE?.trim() || 'IN').toUpperCase();
+        if (!['IN', 'US', 'GB', 'JP', 'KR'].includes(region)) {
+          sendJson(res, 400, { error: 'region must be one of IN, US, GB, JP, or KR.' });
+          return;
+        }
+        const category = reqUrl.searchParams.get('category')?.trim() || '';
+        const payload = await discoveryService.getHomeFeed({
+          region,
+          language: reqUrl.searchParams.get('language')?.trim() || '',
+          category,
+          feedType: requestedType,
+          pageToken: reqUrl.searchParams.get('pageToken')?.trim() || null,
+          forceRefresh: reqUrl.searchParams.get('refresh') === '1',
+        });
+        if (!payload.sections.length && payload.refreshError) {
+          const status = payload.refreshError.includes('not configured') ? 501
+            : payload.refreshError.includes('safety budget') ? 429 : 502;
+          sendJson(res, status, { ...payload, error: payload.refreshError });
+          return;
+        }
+        sendJson(res, 200, payload, { 'Cache-Control': 'private, no-store' });
+        return;
+      }
+
+      if (p === '/api/admin/discovery') {
+        const adminToken = env.DISCOVERY_ADMIN_TOKEN?.trim();
+        if (!adminToken) { sendJson(res, 404, { error: 'Not found' }); return; }
+        if (!bearerToken || bearerToken.length !== adminToken.length || !timingSafeTokenEqual(bearerToken, adminToken)) {
+          sendJson(res, 401, { error: 'Unauthorized' });
+          return;
+        }
+        sendJson(res, 200, discoveryService.getDiagnostics(), { 'Cache-Control': 'no-store' });
+        return;
+      }
+
       if (p === '/api/capabilities') {
         sendJson(res, 200, {
           noKeyEndpoints: [
@@ -252,7 +303,7 @@ export function createAppServer({
             '/api/music/audius/trending',
             '/api/lyrics/search',
           ],
-          optionalApiKeyEndpoints: ['/api/youtube/search', '/api/youtube/trending'],
+          optionalApiKeyEndpoints: ['/api/youtube/search', '/api/youtube/trending', '/api/feed/home'],
           youtubeSearchConfigured: Boolean(serverApiKey),
           policy: {
             adStripping: false,
@@ -422,6 +473,11 @@ export function createAppServer({
             sendJson(res, 200, cached, { 'X-Cache': 'HIT' });
             return;
           }
+        }
+
+        if (!discoveryService.reserveSearchCall()) {
+          sendJson(res, 429, { error: 'Daily YouTube search safety budget is exhausted.', reason: 'quotaSafetyBudgetExceeded' });
+          return;
         }
 
         const params = {

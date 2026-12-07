@@ -96,6 +96,9 @@ data class DiscoverySnapshot(
     val internetArchiveFeatured: List<MediaTrack> = emptyList(),
     val providerNotes: List<String> = emptyList(),
     val backendApiReady: Boolean = false,
+    val lastUpdatedAtMs: Long? = null,
+    val isStale: Boolean = false,
+    val refreshError: String? = null,
 )
 
 sealed interface YouTubeSearchCapabilityStatus {
@@ -455,11 +458,17 @@ class WaveChordRepository(
         } else {
             emptyList()
         }
-        val cachedPersonal = readStaleCache<List<MediaTrack>>("home:personal:${category.name}").orEmpty()
+        val accountScope = sessionStore.current().activeSessionId ?: "anonymous"
+        val personalCacheKey = "home:personal:$accountScope:${category.name}"
+        val backendHomeCacheKey = "home:backend:IN:${category.name}"
+        val cachedPersonal = readStaleCache<List<MediaTrack>>(personalCacheKey).orEmpty()
+        val cachedBackendVideos = readStaleCache<List<MediaTrack>>(backendHomeCacheKey).orEmpty()
+        val cachedBackendRow = database.discoveryCacheDao().get(backendHomeCacheKey)
         val cachedAudius = if (ProviderId.AUDIUS in enabled) readStaleCache<List<MediaTrack>>("audius:trending").orEmpty() else emptyList()
         val cachedIa = if (ProviderId.INTERNET_ARCHIVE in enabled) readStaleCache<List<MediaTrack>>("ia:featured").orEmpty() else emptyList()
         val cachedRssVideos = interleaveFeedVideos(cachedShelves.map { it.videos })
-        val cachedHome = (cachedPersonal + cachedRssVideos).distinctBy { it.youtubeVideoId ?: it.id }
+        val cachedHome = (cachedBackendVideos + cachedPersonal + cachedRssVideos)
+            .distinctBy { it.youtubeVideoId ?: it.id }
         if (cachedHome.isNotEmpty() || cachedAudius.isNotEmpty() || cachedIa.isNotEmpty()) {
             emit(
                 DiscoverySnapshot(
@@ -469,6 +478,8 @@ class WaveChordRepository(
                     audiusTrending = cachedAudius,
                     internetArchiveFeatured = cachedIa,
                     backendApiReady = cachedBackendCapabilities?.first == true,
+                    lastUpdatedAtMs = cachedBackendRow?.fetchedAtMs,
+                    isStale = cachedBackendRow?.let { System.currentTimeMillis() - it.fetchedAtMs > it.ttlMs } ?: true,
                 ),
             )
         }
@@ -504,7 +515,7 @@ class WaveChordRepository(
             else -> curatedForCat.ifEmpty { refreshedDbFeeds }
         }
 
-        val (freshShelves, personalSearchVideos, trendingVideos) = coroutineScope {
+        val (freshShelves, personalSearchVideos, discoveryVideos) = coroutineScope {
             val shelvesDeferred = if (ProviderId.YOUTUBE_RSS in enabled && feeds.isNotEmpty()) {
                 feeds.map { feed ->
                     async {
@@ -567,19 +578,37 @@ class WaveChordRepository(
                         maxResults = 15,
                     ).getOrNull()?.items.orEmpty()
                 }
-                val bc = backendClient ?: return@async emptyList()
-                when (val out = bc.fetchTrendingVideos(categoryId = category.youTubeCategoryId, maxResults = 15)) {
-                    is BackendSearchOutcome.Success -> out.page.items
-                    else -> emptyList()
-                }
+                emptyList()
             }
 
-            Triple(
-                shelvesDeferred.awaitAll(),
-                personalSearchDeferred.await(),
-                trendingDeferred.await(),
-            )
+            val homeFeedDeferred = async {
+                if (ProviderId.YOUTUBE_DATA_API_V3 !in enabled || category == FeedCategory.OPEN_AUDIO || !backendApiConfigured) {
+                    return@async null
+                }
+                backendClient?.fetchHomeFeed(
+                    region = "IN",
+                    category = category.youTubeCategoryId,
+                    feedType = when (category) {
+                        FeedCategory.ALL -> "personalized"
+                        FeedCategory.MUSIC -> "music"
+                        FeedCategory.GAMING -> "gaming"
+                        FeedCategory.TECH, FeedCategory.SCIENCE -> "technology"
+                        FeedCategory.NEWS -> "latest"
+                        else -> "latest"
+                    },
+                    forceRefresh = forceRefresh,
+                )
+            }
+
+            val homeResult = homeFeedDeferred.await()
+            val remoteHome = homeResult?.getOrNull()
+            val legacyTrending = if (remoteHome == null) trendingDeferred.await() else emptyList()
+            Triple(shelvesDeferred.awaitAll(), personalSearchDeferred.await(), Triple(remoteHome, legacyTrending, homeResult?.exceptionOrNull()?.message))
         }
+
+        val backendHomeFeed = discoveryVideos.first
+        val trendingVideos = discoveryVideos.second
+        val homeApiError = discoveryVideos.third
 
         val personalShelves = if (userCustomFeeds.isNotEmpty() && category == FeedCategory.ALL) {
             val customIds = userCustomFeeds.map { it.id }.toSet()
@@ -589,15 +618,23 @@ class WaveChordRepository(
         }
         val rssFeedVideos = interleaveFeedVideos(personalShelves.map { it.videos })
         val accountLiked = if (category == FeedCategory.ALL) personal.likedVideos else emptyList()
+        val backendHomeVideos = backendHomeFeed?.sections.orEmpty().flatMap { it.videos }
+            .distinctBy { it.youtubeVideoId ?: it.id }
+        if (backendHomeVideos.isNotEmpty()) {
+            writeCache(backendHomeCacheKey, ProviderId.YOUTUBE_DATA_API_V3.name, backendHomeVideos, 60 * 60_000L)
+        }
+        val backendRefreshError = backendHomeFeed?.refreshError
+        if (!backendRefreshError.isNullOrBlank()) notes.add("Home feed is stale: $backendRefreshError")
+        if (!homeApiError.isNullOrBlank()) notes.add("Discovery refresh failed: $homeApiError")
         if (personalSearchVideos.isNotEmpty() || accountLiked.isNotEmpty()) {
             writeCache(
-                "home:personal:${category.name}",
+                personalCacheKey,
                 ProviderId.YOUTUBE_DATA_API_V3.name,
                 (accountLiked + personalSearchVideos).distinctBy { it.youtubeVideoId ?: it.id }.take(20),
                 TTL_SHORT_MS,
             )
         }
-        val combinedFeed = (personalSearchVideos + accountLiked + trendingVideos + rssFeedVideos)
+        val combinedFeed = (personalSearchVideos + accountLiked + backendHomeVideos + trendingVideos + rssFeedVideos)
             .distinctBy { it.youtubeVideoId ?: it.id }
 
         val needsAudioRefresh = category == FeedCategory.ALL || category == FeedCategory.OPEN_AUDIO
@@ -609,6 +646,10 @@ class WaveChordRepository(
             internetArchiveFeatured = cachedIa,
             providerNotes = notes,
             backendApiReady = backendApiConfigured,
+            lastUpdatedAtMs = backendHomeFeed?.lastSuccessfulRefreshAt?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+                ?: cachedBackendRow?.fetchedAtMs,
+            isStale = backendHomeFeed?.isStale ?: (homeApiError != null || (backendHomeVideos.isEmpty() && cachedBackendVideos.isNotEmpty())),
+            refreshError = backendRefreshError ?: homeApiError,
         )
         emit(intermediateSnapshot)
 

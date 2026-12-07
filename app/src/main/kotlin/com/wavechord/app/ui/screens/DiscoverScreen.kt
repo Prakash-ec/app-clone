@@ -243,6 +243,30 @@ fun DiscoverScreen(
                     }
                 }
 
+                if (discovery.lastUpdatedAtMs != null || !discovery.refreshError.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val updatedMinutes = discovery.lastUpdatedAtMs?.let {
+                            ((System.currentTimeMillis() - it).coerceAtLeast(0L) / 60_000L).toInt()
+                        }
+                        Text(
+                            text = when {
+                                !discovery.refreshError.isNullOrBlank() -> "Showing cached videos • Refresh failed"
+                                discovery.isStale -> "Showing older videos • Last updated ${updatedMinutes ?: 0} min ago"
+                                else -> "Updated ${updatedMinutes ?: 0} min ago"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (discovery.isStale || !discovery.refreshError.isNullOrBlank()) WaveChordPalette.StudioAmber else WaveChordPalette.InkMuted,
+                        )
+                        if (!discovery.refreshError.isNullOrBlank()) {
+                            TextButton(onClick = onRefresh) { Text("Retry") }
+                        }
+                    }
+                }
+
                 if (meteredConnection == null) {
                     Surface(
                         color = WaveChordPalette.SlateElevated,

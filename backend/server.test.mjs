@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAppServer } from './server.mjs';
+import { createDiscoveryService } from './discovery.mjs';
 
 async function withServer(options, fn) {
   const server = createAppServer(options);
@@ -25,6 +26,62 @@ test('health and capabilities report honest compliance state', async () => {
   });
 });
 
+test('home feed refreshes latest uploads once, returns structured freshness and reuses shared cache', async () => {
+  const upstream = [];
+  const fetchImpl = async (url) => {
+    const parsed = new URL(String(url));
+    upstream.push(parsed);
+    if (parsed.pathname.endsWith('/search')) {
+      assert.equal(parsed.searchParams.get('order'), 'date');
+      assert.equal(parsed.searchParams.get('regionCode'), 'IN');
+      return new Response(JSON.stringify({ items: [{ id: { videoId: 'freshVid001' } }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ items: [{
+      id: 'freshVid001', snippet: { title: 'New upload', channelId: 'UC123', channelTitle: 'Studio', publishedAt: new Date().toISOString() },
+      statistics: { viewCount: '1000' }, contentDetails: { duration: 'PT2M' },
+    }] }), { status: 200 });
+  };
+  const discoveryService = createDiscoveryService({ env: { YOUTUBE_DATA_API_KEY: 'server-only', DISCOVERY_LATEST_TTL_SECONDS: '3600' }, fetchImpl });
+  try {
+    await withServer({ env: {}, fetchImpl, discoveryService }, async (baseUrl) => {
+      const first = await fetch(`${baseUrl}/api/feed/home?feedType=latest&region=IN`);
+      assert.equal(first.status, 200);
+      const payload = await first.json();
+      assert.equal(payload.region, 'IN');
+      assert.equal(payload.isStale, false);
+      assert.equal(payload.sections[0].id, 'latest-releases');
+      assert.equal(payload.sections[0].videos[0].title, 'New upload');
+      const second = await fetch(`${baseUrl}/api/feed/home?feedType=latest&region=IN`);
+      assert.equal(second.status, 200);
+      assert.equal(upstream.length, 2);
+    });
+  } finally {
+    discoveryService.close();
+  }
+});
+
+test('home feed returns configuration errors instead of successful empty sections', async () => {
+  await withServer({ env: {} }, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/feed/home?feedType=latest`);
+    assert.equal(response.status, 501);
+    const payload = await response.json();
+    assert.equal(payload.sections.length, 0);
+    assert.match(payload.error, /YOUTUBE_DATA_API_KEY/);
+  });
+});
+
+test('discovery diagnostics require the admin token and never include the YouTube API key', async () => {
+  const discoveryService = { getDiagnostics: () => ({ searchCallsToday: 4, searchDailyBudget: 40 }) };
+  await withServer({ env: { DISCOVERY_ADMIN_TOKEN: 'admin-secret', YOUTUBE_DATA_API_KEY: 'youtube-secret' }, discoveryService }, async (baseUrl) => {
+    const denied = await fetch(`${baseUrl}/api/admin/discovery`);
+    assert.equal(denied.status, 401);
+    const allowed = await fetch(`${baseUrl}/api/admin/discovery`, { headers: { Authorization: 'Bearer admin-secret' } });
+    assert.equal(allowed.status, 200);
+    const text = await allowed.text();
+    assert.match(text, /searchCallsToday/);
+    assert.doesNotMatch(text, /youtube-secret|admin-secret/);
+  });
+});
 test('youtube auth status validates bearer token via Google tokeninfo and handles anonymous requests', async () => {
   const fakeFetch = async (url) => {
     if (String(url).includes('tokeninfo')) {

@@ -31,6 +31,22 @@ data class BackendAuthStatus(
     val serverApiKeyConfigured: Boolean = false,
 )
 
+data class BackendHomeSection(
+    val id: String,
+    val title: String,
+    val videos: List<MediaTrack>,
+)
+
+data class BackendHomeFeed(
+    val region: String,
+    val generatedAt: String?,
+    val lastSuccessfulRefreshAt: String?,
+    val isStale: Boolean,
+    val refreshError: String?,
+    val sections: List<BackendHomeSection>,
+    val nextPageToken: String?,
+)
+
 sealed interface BackendSearchOutcome {
     data class Success(val page: YouTubeSearchPage) : BackendSearchOutcome
     data class NotConfigured(val message: String) : BackendSearchOutcome
@@ -47,6 +63,35 @@ class WaveChordBackendClient(
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
+
+    suspend fun fetchHomeFeed(
+        region: String = "IN",
+        language: String? = null,
+        category: String? = null,
+        feedType: String = "personalized",
+        pageToken: String? = null,
+        forceRefresh: Boolean = false,
+    ): Result<BackendHomeFeed> = withContext(Dispatchers.IO) {
+        runCatching {
+            val params = buildList {
+                add("region=${urlEncode(region)}")
+                add("feedType=${urlEncode(feedType)}")
+                if (forceRefresh) add("refresh=1")
+                if (!language.isNullOrBlank()) add("language=${urlEncode(language)}")
+                if (!category.isNullOrBlank()) add("category=${urlEncode(category)}")
+                if (!pageToken.isNullOrBlank()) add("pageToken=${urlEncode(pageToken)}")
+            }.joinToString("&")
+            val req = Request.Builder().url("$trimmedBase/api/feed/home?$params").build()
+            backendClient.newCall(req).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                check(response.isSuccessful) {
+                    runCatching { JSONObject(body).optString("error") }
+                        .getOrNull()?.takeIf { it.isNotBlank() } ?: "Home feed HTTP ${response.code}"
+                }
+                parseBackendHomeFeedPayload(JSONObject(body))
+            }
+        }
+    }
 
     suspend fun pingHealth(): BackendHealthSnapshot = withContext(Dispatchers.IO) {
         val startMs = System.currentTimeMillis()
@@ -320,4 +365,57 @@ class WaveChordBackendClient(
     companion object {
         const val DEFAULT_BACKEND_URL = "https://wavechord-backend.onrender.com"
     }
+}
+
+internal fun parseBackendHomeFeedPayload(obj: JSONObject): BackendHomeFeed {
+    val rawSections = obj.optJSONArray("sections") ?: JSONArray()
+    val sections = buildList {
+        for (index in 0 until rawSections.length()) {
+            val section = rawSections.optJSONObject(index) ?: continue
+            val rawVideos = section.optJSONArray("videos") ?: JSONArray()
+            val tracks = buildList {
+                for (videoIndex in 0 until rawVideos.length()) {
+                    val video = rawVideos.optJSONObject(videoIndex) ?: continue
+                    val videoId = video.optString("videoId").takeIf { it.isNotBlank() } ?: continue
+                    val thumbs = video.optJSONObject("thumbnails")
+                    val thumb = thumbs?.optJSONObject("high")?.optString("url")?.takeIf { it.isNotBlank() }
+                        ?: thumbs?.optJSONObject("medium")?.optString("url")?.takeIf { it.isNotBlank() }
+                        ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+                    add(
+                        MediaTrack(
+                            id = "yt:$videoId",
+                            title = RssAtomParser.decodeHtmlEntities(video.optString("title", "YouTube Video")),
+                            artist = RssAtomParser.decodeHtmlEntities(video.optString("channelName", "YouTube Creator")),
+                            durationMs = YouTubeDataApiProvider.parseIso8601DurationMs(video.optString("duration")) ?: 0L,
+                            artworkUrl = thumb,
+                            sourceKind = MediaSourceKind.YOUTUBE_VIDEO,
+                            youtubeVideoId = videoId,
+                            channelId = video.optString("channelId").takeIf { it.isNotBlank() },
+                            channelTitle = video.optString("channelName").takeIf { it.isNotBlank() },
+                            publishedAt = video.optString("publishedAt").takeIf { it.isNotBlank() },
+                            viewCount = video.optLong("viewCount", -1L).takeIf { it >= 0L },
+                            description = RssAtomParser.decodeHtmlEntities(video.optString("description")).takeIf { it.isNotBlank() },
+                            licenseLabel = "YouTube Data API v3",
+                        ),
+                    )
+                }
+            }.distinctBy { it.youtubeVideoId ?: it.id }
+            add(
+                BackendHomeSection(
+                    id = section.optString("id"),
+                    title = section.optString("title"),
+                    videos = tracks,
+                ),
+            )
+        }
+    }
+    return BackendHomeFeed(
+        region = obj.optString("region", "IN"),
+        generatedAt = obj.optString("generatedAt").takeIf { it.isNotBlank() && it != "null" },
+        lastSuccessfulRefreshAt = obj.optString("lastSuccessfulRefreshAt").takeIf { it.isNotBlank() && it != "null" },
+        isStale = obj.optBoolean("isStale", false),
+        refreshError = obj.optString("refreshError").takeIf { it.isNotBlank() && it != "null" },
+        sections = sections,
+        nextPageToken = obj.optString("nextPageToken").takeIf { it.isNotBlank() && it != "null" },
+    )
 }
