@@ -90,6 +90,7 @@ dependencies {
     implementation(project(":core:library"))
     implementation(project(":player:youtube"))
     implementation(project(":player:media3"))
+    implementation(project(":player:video"))
 
     val composeBom = platform(libs.androidx.compose.bom)
     implementation(composeBom)
@@ -97,6 +98,7 @@ dependencies {
     testImplementation(composeBom)
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.media3.ui)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)

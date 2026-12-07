@@ -45,6 +45,7 @@ data class YouTubeFeedSource(
     val youtubeId: String,
     val authorName: String? = null,
     val isPinnedDefault: Boolean = false,
+    val isAccountSubscription: Boolean = false,
 ) {
     val feedUrl: String
         get() = when (feedType) {

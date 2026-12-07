@@ -14,6 +14,8 @@ import android.os.Looper
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.view.SurfaceView
+import android.view.TextureView
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -31,11 +33,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
 
 private class YouTubeJsBridge(
     private val controller: YouTubePlayerController,
@@ -44,6 +48,28 @@ private class YouTubeJsBridge(
     @JavascriptInterface
     fun onPlayerEvent(event: String, jsonPayload: String) {
         mainHandler.post {
+            val payload = runCatching { JSONObject(jsonPayload) }.getOrNull() ?: JSONObject()
+            val payloadVideoId = payload.optString("videoId")
+                .replace(Regex("[^A-Za-z0-9_-]"), "")
+                .takeIf { it.isNotBlank() }
+                ?: controller.state.value.videoId
+            logPlayerDiagnostic(
+                "iframe_$event",
+                payloadVideoId,
+                "state" to payload.optInt("state", Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE },
+                "code" to payload.optInt("code", Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE },
+                "tag" to payload.optString("tag").takeIf { it.isNotBlank() },
+                "apiReady" to payload.optBoolean("apiReady").takeIf { payload.has("apiReady") },
+                "playerWidth" to payload.optInt("elW").takeIf { payload.has("elW") },
+                "playerHeight" to payload.optInt("elH").takeIf { payload.has("elH") },
+                "iframeCount" to payload.optInt("iframeCount").takeIf { payload.has("iframeCount") },
+                "iframeWidth" to payload.optInt("iframeW").takeIf { payload.has("iframeW") },
+                "iframeHeight" to payload.optInt("iframeH").takeIf { payload.has("iframeH") },
+                "visibility" to payload.optString("visibility").takeIf { it.isNotBlank() },
+                "iframeVisibility" to payload.optString("iframeVisibility").takeIf { it.isNotBlank() },
+                "documentVisible" to payload.optBoolean("documentVisible").takeIf { payload.has("documentVisible") },
+                "positionSeconds" to payload.optDouble("posSec").takeIf { payload.has("posSec") },
+            )
             controller.onBridgeEvent(event, jsonPayload)
         }
     }
@@ -64,6 +90,7 @@ fun YouTubePlayerHost(
     onFullscreenRequested: ((Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val initialSafeId = remember { videoId.replace(Regex("[^A-Za-z0-9_-]"), "") }
@@ -118,12 +145,41 @@ fun YouTubePlayerHost(
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
 
+            val webViewPackage = runCatching { WebView.getCurrentWebViewPackage() }.getOrNull()
+            logPlayerDiagnostic(
+                "webview_created",
+                initialSafeId,
+                "webViewPackage" to webViewPackage?.packageName,
+                "webViewVersion" to webViewPackage?.versionName,
+            )
+
             addOnLayoutChangeListener { v, left, top, right, bottom, _, _, _, _ ->
-                Log.d(
-                    "WaveChordWebView",
-                    "Layout [${right - left}x${bottom - top}] hw=${v.isHardwareAccelerated} layer=${v.layerType} vis=${v.visibility} attached=${v.isAttachedToWindow}",
+                val parent = v.parent as? View
+                logPlayerDiagnostic(
+                    "webview_layout",
+                    activeVideoId.value,
+                    "width" to (right - left),
+                    "height" to (bottom - top),
+                    "parentWidth" to parent?.width,
+                    "parentHeight" to parent?.height,
+                    "hardwareAccelerated" to v.isHardwareAccelerated,
+                    "layerType" to v.layerType,
+                    "visibility" to v.visibility,
+                    "shown" to v.isShown,
+                    "alpha" to v.alpha,
+                    "attached" to v.isAttachedToWindow,
+                    "surfaces" to findVideoSurfaces(v),
                 )
             }
+            addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    logPlayerDiagnostic("webview_attached", activeVideoId.value, "width" to v.width, "height" to v.height)
+                }
+
+                override fun onViewDetachedFromWindow(v: View) {
+                    logPlayerDiagnostic("webview_detached", activeVideoId.value, "width" to v.width, "height" to v.height)
+                }
+            })
 
             addJavascriptInterface(YouTubeJsBridge(controller, mainHandler), "WaveChordYtBridge")
 
@@ -132,9 +188,13 @@ fun YouTubePlayerHost(
 
                 override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
                     if (consoleMessage != null) {
-                        Log.d(
-                            "WaveChordWebView",
-                            "${consoleMessage.messageLevel()}: ${consoleMessage.message()} (${consoleMessage.lineNumber()})",
+                        logPlayerDiagnostic(
+                            "console",
+                            activeVideoId.value,
+                            "level" to consoleMessage.messageLevel().name,
+                            "message" to sanitizePlayerDiagnosticMessage(consoleMessage.message()),
+                            "line" to consoleMessage.lineNumber(),
+                            "source" to safeUrlLabel(consoleMessage.sourceId()),
                         )
                     }
                     return super.onConsoleMessage(consoleMessage)
@@ -169,9 +229,17 @@ fun YouTubePlayerHost(
                         customViewContainer.value = container
                     }
                     onFullscreenRequested?.invoke(true)
+                    logPlayerDiagnostic(
+                        "fullscreen_enter",
+                        activeVideoId.value,
+                        "customViewWidth" to view.width,
+                        "customViewHeight" to view.height,
+                        "attached" to view.isAttachedToWindow,
+                    )
                 }
 
                 override fun onHideCustomView() {
+                    logPlayerDiagnostic("fullscreen_exit", activeVideoId.value)
                     removeFullscreenCustomView()
                     customViewCallback?.onCustomViewHidden()
                     customViewCallback = null
@@ -180,6 +248,11 @@ fun YouTubePlayerHost(
             }
 
             webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    logPlayerDiagnostic("page_started", activeVideoId.value, "url" to safeUrlLabel(url))
+                }
+
                 override fun shouldInterceptRequest(
                     view: WebView,
                     request: WebResourceRequest,
@@ -192,6 +265,7 @@ fun YouTubePlayerHost(
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
+                    logPlayerDiagnostic("page_finished", activeVideoId.value, "url" to safeUrlLabel(url))
                     mainHandler.post {
                         pageLoaded.value = true
                         val queued = pendingScripts.toList()
@@ -208,12 +282,45 @@ fun YouTubePlayerHost(
                     error: WebResourceError?,
                 ) {
                     super.onReceivedError(view, request, error)
-                    if (request?.isForMainFrame == true) {
-                        Log.w(
-                            "WaveChordWebView",
-                            "Main frame error ${error?.errorCode}: ${error?.description}",
+                    logPlayerDiagnostic(
+                        "network_error",
+                        activeVideoId.value,
+                        "mainFrame" to (request?.isForMainFrame == true),
+                        "code" to error?.errorCode,
+                        "description" to error?.description?.toString()?.let(::sanitizePlayerDiagnosticMessage)?.take(180),
+                        "host" to request?.url?.host,
+                    )
+                }
+
+                override fun onReceivedHttpError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    errorResponse: WebResourceResponse?,
+                ) {
+                    super.onReceivedHttpError(view, request, errorResponse)
+                    if (errorResponse != null && errorResponse.statusCode >= 400) {
+                        logPlayerDiagnostic(
+                            "http_error",
+                            activeVideoId.value,
+                            "mainFrame" to (request?.isForMainFrame == true),
+                            "status" to errorResponse.statusCode,
+                            "reason" to errorResponse.reasonPhrase,
+                            "host" to request?.url?.host,
                         )
                     }
+                }
+
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: android.webkit.RenderProcessGoneDetail,
+                ): Boolean {
+                    logPlayerDiagnostic(
+                        "renderer_gone",
+                        activeVideoId.value,
+                        "didCrash" to detail.didCrash(),
+                        "priorityAtExit" to detail.rendererPriorityAtExit(),
+                    )
+                    return true
                 }
 
                 override fun shouldOverrideUrlLoading(
@@ -266,6 +373,13 @@ fun YouTubePlayerHost(
     DisposableEffect(controller, webView) {
         controller.attachSink(commandSink, initialVideoId = initialSafeId)
         onDispose {
+            logPlayerDiagnostic(
+                "webview_destroyed",
+                activeVideoId.value,
+                "width" to webView.width,
+                "height" to webView.height,
+                "attached" to webView.isAttachedToWindow,
+            )
             removeFullscreenCustomView()
             controller.detachSink(commandSink)
             webView.stopLoading()
@@ -273,8 +387,31 @@ fun YouTubePlayerHost(
         }
     }
 
-    DisposableEffect(lifecycleOwner, webView, isInPipMode) {
+    DisposableEffect(
+        lifecycleOwner,
+        webView,
+        isInPipMode,
+        configuration.orientation,
+        configuration.screenWidthDp,
+        configuration.screenHeightDp,
+    ) {
+        logPlayerDiagnostic(
+            "configuration",
+            activeVideoId.value,
+            "orientation" to configuration.orientation,
+            "screenWidthDp" to configuration.screenWidthDp,
+            "screenHeightDp" to configuration.screenHeightDp,
+        )
         val observer = LifecycleEventObserver { _, event ->
+            logPlayerDiagnostic(
+                "activity_lifecycle",
+                activeVideoId.value,
+                "event" to event.name,
+                "inPip" to isInPipMode,
+                "width" to webView.width,
+                "height" to webView.height,
+                "attached" to webView.isAttachedToWindow,
+            )
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
                     val activityInPip = findHostActivity(context)?.isInPictureInPictureMode == true
@@ -309,4 +446,41 @@ fun YouTubePlayerHost(
         factory = { webView },
         modifier = modifier,
     )
+}
+
+private fun findVideoSurfaces(root: View): String {
+    val matches = mutableListOf<String>()
+    fun visit(view: View) {
+        if (view is SurfaceView || view is TextureView) {
+            matches += "${view.javaClass.simpleName}:${view.width}x${view.height}:vis=${view.visibility}:attached=${view.isAttachedToWindow}"
+        }
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) visit(view.getChildAt(index))
+        }
+    }
+    visit(root)
+    return matches.joinToString(",").ifEmpty { "none_in_view_tree" }
+}
+
+private fun safeUrlLabel(rawUrl: String?): String? = runCatching {
+    rawUrl?.let { Uri.parse(it).let { uri -> "${uri.scheme}://${uri.host}${uri.path.orEmpty()}" } }
+}.getOrNull()
+
+internal fun sanitizePlayerDiagnosticMessage(message: String): String = message
+    .replace(
+        Regex("(?i)([\"']?(?:access_token|refresh_token|id_token|client_secret|api[_-]?key)[\"']?\\s*[:=]\\s*[\"']?)[^\"'&\\s,}]+"),
+        "$1[redacted]",
+    )
+    .replace(Regex("https?://[^\\s\"']+"), "[url]")
+    .replace(Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"), "[email]")
+    .take(240)
+
+private fun logPlayerDiagnostic(event: String, videoId: String?, vararg fields: Pair<String, Any?>) {
+    val payload = JSONObject()
+        .put("event", event)
+        .put("videoId", videoId.orEmpty())
+        .put("androidSdk", Build.VERSION.SDK_INT)
+        .put("androidRelease", Build.VERSION.RELEASE)
+    fields.forEach { (key, value) -> payload.put(key, value ?: JSONObject.NULL) }
+    Log.i("WaveChordPlayer", payload.toString())
 }

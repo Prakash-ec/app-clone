@@ -1,6 +1,9 @@
 package com.wavechord.app.ui
 
 import android.app.Activity
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +57,8 @@ import com.wavechord.app.ui.screens.ChannelDetailScreen
 import com.wavechord.app.ui.screens.DiscoverScreen
 import com.wavechord.app.ui.screens.LibraryScreen
 import com.wavechord.app.ui.screens.NowPlayingSheet
+import com.wavechord.app.ui.screens.OfflineVideoPlayerScreen
+import com.wavechord.app.ui.screens.WaveChordVideoStreamDialog
 import com.wavechord.app.ui.screens.PlaylistDetailScreen
 import com.wavechord.app.ui.screens.PlaylistsScreen
 import com.wavechord.app.ui.screens.SearchScreen
@@ -115,6 +120,11 @@ fun WaveChordApp(
     val favoriteIds by viewModel.favoriteIds.collectAsState()
     val history by viewModel.history.collectAsState()
     val downloads by viewModel.downloads.collectAsState()
+    val offlineVideos by viewModel.offlineVideos.collectAsState()
+    val waveChordVideo by viewModel.waveChordVideo.collectAsState()
+    val isWaveChordMediaLoading by viewModel.isWaveChordMediaLoading.collectAsState()
+    val waveChordStreamUrl by viewModel.waveChordStreamUrl.collectAsState()
+    val waveChordStreamToken by viewModel.waveChordStreamToken.collectAsState()
     val musicState by viewModel.musicPlayerState.collectAsState()
     val ytState by viewModel.youTubePlayerState.collectAsState()
     val videoDetail by viewModel.videoDetail.collectAsState()
@@ -137,6 +147,8 @@ fun WaveChordApp(
     var showNowPlaying by remember { mutableStateOf(false) }
     var showAuthSheet by remember { mutableStateOf(false) }
     var playlistTargetTrack by remember { mutableStateOf<MediaTrack?>(null) }
+    var offlineVideoIsPlaying by remember { mutableStateOf(false) }
+    var onlineWaveChordVideoIsPlaying by remember { mutableStateOf(false) }
 
     var dynamicAccent by remember { mutableStateOf<Color?>(null) }
     val artworkForPalette = musicState.currentTrack?.artworkUrl ?: videoDetail.detail?.thumbnailUrl
@@ -149,9 +161,19 @@ fun WaveChordApp(
     }
 
     val navController = rememberNavController()
+    val waveChordUploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            val resolver = context.contentResolver
+            val size = runCatching { resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L }.getOrDefault(-1L)
+            val mime = resolver.getType(uri) ?: "video/mp4"
+            val title = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: "My video"
+            if (size > 0L) viewModel.uploadWaveChordVideo(resolver, uri, title, mime, size, rightsAttested = true)
+            else viewModel.clearStatusMessage()
+        }
+    }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route.orEmpty()
-    val isVideoRoute = currentRoute.startsWith("video/")
+    val isVideoRoute = currentRoute.startsWith("video/") || currentRoute.startsWith("offlinevideo/")
 
     LaunchedEffect(pendingVideoIdFromIntent, backStackEntry) {
         if (!pendingVideoIdFromIntent.isNullOrBlank() && backStackEntry != null) {
@@ -161,14 +183,14 @@ fun WaveChordApp(
         }
     }
 
-    LaunchedEffect(activeEngine, ytState.isPlaying, isVideoRoute, currentRoute) {
+    LaunchedEffect(activeEngine, ytState.isPlaying, offlineVideoIsPlaying, onlineWaveChordVideoIsPlaying, waveChordStreamUrl, isVideoRoute, currentRoute) {
         activity?.let {
-            val allowAutoPip = (isVideoRoute || currentRoute == TopTab.SHORTS.route) &&
-                activeEngine == ActiveEngineKind.YOUTUBE_VIDEO
+            val allowAutoPip = (isVideoRoute || currentRoute == TopTab.SHORTS.route || waveChordStreamUrl != null) &&
+                (activeEngine == ActiveEngineKind.YOUTUBE_VIDEO || currentRoute.startsWith("offlinevideo/") || waveChordStreamUrl != null)
             PictureInPictureHelper.updateParams(
                 it,
-                isPlaying = ytState.isPlaying,
-                autoEnter = allowAutoPip && ytState.isPlaying,
+                isPlaying = ytState.isPlaying || offlineVideoIsPlaying || onlineWaveChordVideoIsPlaying,
+                autoEnter = allowAutoPip && (ytState.isPlaying || offlineVideoIsPlaying || onlineWaveChordVideoIsPlaying),
             )
         }
     }
@@ -390,6 +412,9 @@ fun WaveChordApp(
                             hasAudioPermission = hasAudioPermission,
                             localTracks = localTracks,
                             downloads = downloads,
+                            offlineVideos = offlineVideos,
+                            waveChordVideo = waveChordVideo,
+                            isWaveChordMediaLoading = isWaveChordMediaLoading,
                             favorites = favorites,
                             history = history,
                             subscribedFeeds = subscribedFeeds,
@@ -408,6 +433,16 @@ fun WaveChordApp(
                             onAddToPlaylist = { playlistTargetTrack = it },
                             onEnqueueNext = { viewModel.enqueueNext(it) },
                             onDeleteDownload = { viewModel.cancelOrDeleteDownload(it) },
+                            onPlayOfflineVideo = { mediaId, variantId -> navController.navigate("offlinevideo/$mediaId/$variantId") },
+                            onPauseVideoDownload = { viewModel.pauseVideoDownload(it) },
+                            onResumeVideoDownload = { viewModel.resumeVideoDownload(it) },
+                            onRetryVideoDownload = { viewModel.retryVideoDownload(it) },
+                            onCancelVideoDownload = { viewModel.cancelVideoDownload(it) },
+                            onDeleteOfflineVideo = { mediaId, variantId -> viewModel.deleteOfflineVideo(mediaId, variantId) },
+                            onLoadWaveChordVideo = { viewModel.loadWaveChordVideo(it) },
+                            onPickWaveChordVideoUpload = { waveChordUploadPicker.launch(arrayOf("video/*")) },
+                            onDownloadWaveChordVariant = { viewModel.downloadWaveChordVideoVariant(it) },
+                            onStreamWaveChordVariant = { viewModel.streamWaveChordVideoVariant(it) },
                             contentPadding = innerPadding,
                         )
                     }
@@ -608,6 +643,23 @@ fun WaveChordApp(
                             contentPadding = innerPadding,
                         )
                     }
+
+                    composable(
+                        route = "offlinevideo/{mediaId}/{variantId}",
+                        arguments = listOf(
+                            navArgument("mediaId") { type = NavType.StringType },
+                            navArgument("variantId") { type = NavType.StringType },
+                        ),
+                    ) { entry ->
+                        OfflineVideoPlayerScreen(
+                            repository = viewModel.videoDownloadRepository,
+                            userId = viewModel.activeLocalUserId.orEmpty(),
+                            mediaId = entry.arguments?.getString("mediaId").orEmpty(),
+                            variantId = entry.arguments?.getString("variantId").orEmpty(),
+                            onPlaybackChanged = { offlineVideoIsPlaying = it },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
                 }
             }
         }
@@ -666,6 +718,15 @@ fun WaveChordApp(
                     onClose = { showAuthSheet = false },
                 )
             }
+        }
+
+        waveChordStreamUrl?.let { url ->
+            WaveChordVideoStreamDialog(
+                streamUrl = url,
+                idToken = waveChordStreamToken,
+                onPlaybackChanged = { onlineWaveChordVideoIsPlaying = it },
+                onDismiss = { viewModel.closeWaveChordStream() },
+            )
         }
 
         playlistTargetTrack?.let { target ->

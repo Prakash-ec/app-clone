@@ -1,0 +1,807 @@
+﻿
+12-07 12:48:51.073 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:51.372 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:51.672 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:51.973 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:52.278 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:52.574 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:52.875 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:53.107 D/ActivityManager( 2852): freezing 18399 com.google.android.webview:webview_service
+12-07 12:48:53.173 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:53.472 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:53.487 D/OplusGameRotationService( 2852): stopRotationInGame: check windowContainer = 
+ActivityRecord{233146096 u0 com.wavechord.app.debug/com.wavechord.app.MainActivity t1967}
+12-07 12:48:53.494 I/WindowManager( 2852): Display id 0 rotation changed to ROTATION_90 (1) from ROTATION_0 (0), 
+lastOrientation = SCREEN_ORIENTATION_UNSPECIFIED (-1) lastOrientationSource = ActivityRecord{233146096 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity t1967}
+12-07 12:48:53.523 D/SurfaceAnimationRunner( 2852): onAnimationStart:Surface(name=Surface(name=WindowToken{15d57cf 
+type=2000 android.os.BinderProxy@7c082a9})/@0x4715804 - animation-leash of token_transform)/@0xd8a10fd
+12-07 12:48:53.523 D/SurfaceAnimationRunner( 2852): onAnimationEnd:Surface(name=Surface(name=WindowToken{15d57cf 
+type=2000 android.os.BinderProxy@7c082a9})/@0x4715804 - animation-leash of token_transform)/@0xd8a10fd
+12-07 12:48:53.573 I/SystemUi--Volume( 4246): VolumeListAdapter-->removeItem WaveChord Devtrue
+12-07 12:48:53.577 D/HWUI    ( 4246): SkiaOpenGLPipeline::setSurface: this=0xb40000789f92d740, surface=NULL
+12-07 12:48:53.648 D/FlexibleTaskController( 2852): changeConfigForFlexibleTask for this task is not 
+flexible:Task{e0cceee #1967 type=standard A=10511:com.wavechord.app.debug}
+12-07 12:48:53.649 D/ActivityTaskManager( 2852): Checking to restart ActivityRecord{233146096 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity t1967}: changed=0x = 480; handles=0xd83; 
+12-07 12:48:53.650 D/FlexibleTaskController( 2852): isSupportFlexibleWindow target = 
+com.wavechord.app.debug/com.wavechord.app.MainActivity callPkg = FlexibleTaskController support = true ,caller = 2852
+12-07 12:48:53.653 D/ActivityRecordExtImpl( 2852): hookShouldRelaunchLocked,  state: true , ar: 
+ComponentInfo{com.wavechord.app.debug/com.wavechord.app.MainActivity} , reason:  adjustedChanges={CONFIG_ORIENTATION, 
+CONFIG_SCREEN_SIZE}
+12-07 12:48:53.655 I/WindowManager( 2852): Window{8560be0 u0 com.wavechord.app.debug/com.wavechord.app.MainActivity} 
+state from HAS_DRAWN to DRAW_PENDING; reason: updateResizingWindowIfNeeded
+12-07 12:48:53.675 I/WindowManager( 2852): Window{f4eec1a u0 OplusVolumeDialogImpl} state from DRAW_PENDING to 
+NO_SURFACE; reason: destroySurface
+12-07 12:48:53.679 D/OplusAONSmartDim( 2852): onWakeLockReleaseLocked: lock=127105316, flags=0x2000000a, 
+packageName=android, tag="WindowManager/displayId:0", ws=WorkSource{10511 com.wavechord.app.debug}, uid=1000, pid=2852
+12-07 12:48:53.681 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:53.682 E/SmartSidebar.SurfaceConfigurationUtil( 7838): HLogµ£¬σê¥σºïσîû-->(main)sys density is: 480
+12-07 12:48:53.682 E/SmartSidebar.SurfaceConfigurationUtil( 7838): HLogµ£¬σê¥σºïσîû-->(main)sys screen size is: 1080 
+2400
+12-07 12:48:53.682 D/SurfaceConfigurationUtil( 7838): SmartSideBar resetDisplayDensity width: 1080 height: 2400 des 480
+12-07 12:48:53.692 I/GoogleInputMethodService( 7644): GoogleInputMethodService.onStartInput():1614 
+onStartInput(EditorInfo{EditorInfo{packageName=com.wavechord.app.debug, inputType=0, inputTypeString=NULL, 
+enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, 
+actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, 
+fieldId=0, fieldName=null, extras=Bundle[{com.oplus.im.WINDOW_MODE=1, com.oplus.im.SCENES=0}], hintText=null, 
+hintLocales=[], initialToolType=0}}, true)
+12-07 12:48:53.696 E/SmartSidebar.SurfaceConfigurationUtil( 7838): HLogµ£¬σê¥σºïσîû-->(main)isLandScape:true
+12-07 12:48:53.696 E/SmartSidebar.SurfaceConfigurationUtil( 7838): HLogµ£¬σê¥σºïσîû-->(main)SmartSideBar 
+resetScreenDpiAndDensity start
+12-07 12:48:53.697 E/SmartSidebar.SurfaceConfigurationUtil( 7838): HLogµ£¬σê¥σºïσîû-->(main)SmartSideBar 
+resetScreenDpiAndDensity end
+12-07 12:48:53.698 E/SmartSidebar.SurfaceConfigurationUtil( 7838): HLogµ£¬σê¥σºïσîû-->(main)get rotation from 
+configuration winConfig: 1
+12-07 12:48:53.698 E/SmartSidebar.SurfaceConfigurationUtil( 7838): HLogµ£¬σê¥σºïσîû-->(main)resetRotationAndFoldState 
+FoldState:fd -- false 2 800
+12-07 12:48:53.698 E/SmartSidebar.SurfaceConfigurationUtil( 7838): HLogµ£¬σê¥σºïσîû-->(main)resetRotationAndFoldState 
+rotation:-1 mRotation:1 mFoldState:fd mIsTablet:false  configuration = {1.0 ??mcc??mnc [en_GB,ta_IN] ldltr sw360dp 
+w800dp h313dp 480dpi nrml long widecg land night finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 2400, 1080) 
+mAppBounds=Rect(0, 0 - 2400, 1080) mMaxBounds=Rect(0, 0 - 2400, 1080) mDisplayRotation=ROTATION_90 
+mWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_90} s.33553 
+fontWeightAdjustment=0mThemeChanged= 1, mThemeChangedFlags= 15e000000001, mFlipFont= 0, mScenario= 0, 
+mAccessibleChanged= -1, mUxIconConfig= 1e177010400071, mMaterialColor= 40017, mUserId= 0, mFontUserId= 0, 
+mFontVariationSettings= 261, mFoldingAngle = -1.0, mIconPackName= , mDarkModeBackgroundMaxL= 8.0, 
+mDarkModeDialogBgMaxL= 27.0, mDarkModeForegroundMinL= 100.0, mOplusConfigType= 1, mOplusChangedConfigs= 0, OpSans= -1, 
+mBurmeseFontFlag= 2, mFlag= 0, mExtraFlag= 0, mFlexibleActivitySuitable= -1, mPuttDisplayFlag= -1}
+12-07 12:48:53.703 I/WaveChordPlayer(17384): {"event":"configuration","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidR
+elease":"16","orientation":2,"screenWidthDp":941,"screenHeightDp":424}
+12-07 12:48:53.704 I/WaveChordPlayer(17384): {"event":"ON_CREATE","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRelea
+se":"16","inPip":false,"width":1080,"height":1811,"attached":true}
+12-07 12:48:53.704 I/WaveChordPlayer(17384): {"event":"ON_START","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidReleas
+e":"16","inPip":false,"width":1080,"height":1811,"attached":true}
+12-07 12:48:53.704 I/WaveChordPlayer(17384): {"event":"ON_RESUME","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRelea
+se":"16","inPip":false,"width":1080,"height":1811,"attached":true}
+12-07 12:48:53.743 E/OneHandedSurfaceTransactionHelper( 4246): onConfigurationChanged(), mCornerRadius=76.0
+12-07 12:48:53.745 I/WindowManager( 2852): Window{a6fdb1a u0 OplusOSEdgeFloatBar} state from NO_SURFACE to 
+DRAW_PENDING; reason: resetDrawState
+12-07 12:48:53.751 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:53.759 D/ViewRootImplExtImpl(17384): wrapConfigInfoIntoFlags rotation=1, smallestScreenWidthDp=424, 
+residentWS=false, scenario=0, bounds=Rect(0, 0 - 2400, 1080), relayoutAsync=true, flags=0, newFlags=1258304776, 
+title=com.wavechord.app.debug/com.wavechord.app.MainActivity
+12-07 12:48:53.759 V/WindowManager( 2852): Relayout Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}: viewVisibility=0, oldvis=0, req=2400x1080 , apr = 0, 
+12-07 12:48:53.759 D/VRI[MainActivity](17384): relayoutWindow result, sizeChanged:true, surfaceControlChanged:false, 
+transformHintChanged:true, mSurfaceSize:Point(2400, 1080), mLastSurfaceSize:Point(1080, 2400), mWidth:1080, 
+mHeight:2400, requestedWidth:2400, requestedHeight:1080, transformHint:4, installOrientation:0, displayRotation:1, 
+isSurfaceValid:true, attr.flag:-2122251904, tmpFrames:ClientWindowFrames{frame=[0,0][2400,1080] 
+display=[0,0][2400,1080] parentFrame=[0,0][2400,1080]}, relayoutAsync:true, mSyncSeqId:0
+12-07 12:48:53.760 W/VRI[MainActivity](17384): updateBlastSurfaceIfNeeded, surfaceSize:Point(2400, 1080), 
+lastSurfaceSize:Point(1080, 2400), format:-1, blastBufferQueue:android.graphics.BLASTBufferQueue@5471d97
+12-07 12:48:53.761 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:53.762 D/HWUI    (17384): createSurface new attribs array
+12-07 12:48:53.762 D/libEGL  (17384): this is from skia gles
+12-07 12:48:53.762 D/HWUI    ( 7838): createSurface new attribs array
+12-07 12:48:53.762 D/libEGL  ( 7838): this is from skia gles
+12-07 12:48:53.764 I/SurfaceControl( 7838):  setExtendedRangeBrightness 
+sc=Surface(name=OplusOSEdgeFloatBar)/@0x8afa64b,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:53.769 I/WaveChordPlayer(17384): {"event":"webview_layout","videoId":"TG-wJ5AmEQY","androidSdk":36,"android
+Release":"16","width":2400,"height":491,"parentWidth":2400,"parentHeight":491,"hardwareAccelerated":true,"layerType":0,
+"visibility":0,"shown":true,"alpha":1,"attached":true,"surfaces":"none_in_view_tree"}
+12-07 12:48:53.783 I/SurfaceControl(17384):  setExtendedRangeBrightness sc=Surface(name=com.wavechord.app.debug/com.wav
+echord.app.MainActivity)/@0x34bbbb9,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:53.786 D/FlashViews_SurfaceConfigurationUtil( 4246): sys density is: 160
+12-07 12:48:53.786 D/FlashViews_SurfaceConfigurationUtil( 4246): sys screen size is: 1080 2400
+12-07 12:48:53.786 D/FlashViews_SurfaceConfigurationUtil( 4246): resetDisplayDensity to call 
+FlashViewsWindowManager.onScreenSizeChanged !
+12-07 12:48:53.789 I/SurfaceControl( 7838):  setExtendedRangeBrightness 
+sc=Surface(name=OplusOSEdgeFloatBar)/@0x8afa64b,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:53.793 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:53.801 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:53.802 I/WindowManager( 2852): finishDrawing of orientation change: Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} 146ms
+12-07 12:48:53.802 D/WindowManager( 2852): onSyncFinishedDrawing: Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:53.803 D/HWUI    ( 4246): createSurface new attribs array
+12-07 12:48:53.803 D/libEGL  ( 4246): this is from skia gles
+12-07 12:48:53.804 I/SurfaceControl( 4246):  setExtendedRangeBrightness 
+sc=Surface(name=NavigationBar_displayId_0)/@0xe7a9a4b,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:53.805 I/WindowManager( 2852): finishDrawing skipLayout:false,syncSeqId=0,mPrepareSyncSeqId=0 
+Window{8560be0 u0 com.wavechord.app.debug/com.wavechord.app.MainActivity} 
+com.android.server.wm.WindowManagerService.finishDrawingWindow:3242 com.android.server.wm.Session.finishDrawing:399 
+android.view.IWindowSession$Stub.onTransact:793 
+12-07 12:48:53.805 I/WindowManager( 2852): Window{8560be0 u0 com.wavechord.app.debug/com.wavechord.app.MainActivity} 
+state from DRAW_PENDING to COMMIT_DRAW_PENDING; reason: finishDrawingLocked
+12-07 12:48:53.807 I/WindowManager( 2852): Window{8560be0 u0 com.wavechord.app.debug/com.wavechord.app.MainActivity} 
+state from COMMIT_DRAW_PENDING to READY_TO_SHOW; reason: commitFinishDrawingLocked
+12-07 12:48:53.807 D/ActivityTaskManager( 2852): Clearing startingData for activity=ActivityRecord{233146096 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity t1967} mStartingData=null mStartingSurface=null
+12-07 12:48:53.807 D/SurfaceFlinger( 2064): removeRegionSamplingListener pid: 4246
+12-07 12:48:53.807 D/QuickBackInputPolicy( 2852): setAppLaunchEndTime update timePair=Pair{ActivityRecord{233146096 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity t1967} 425688564}
+12-07 12:48:53.807 I/WindowManager( 2852): Window{8560be0 u0 com.wavechord.app.debug/com.wavechord.app.MainActivity} 
+state from READY_TO_SHOW to HAS_DRAWN; reason: performShowLocked
+12-07 12:48:53.807 D/OplusAONSmartDim( 2852): onWakeLockAcquireLocked: lock=127105316, flags=0x2000000a, 
+packageName=android, tag="WindowManager/displayId:0", ws=WorkSource{10511 com.wavechord.app.debug}, uid=1000, pid=2852
+12-07 12:48:53.808 D/SurfaceFlinger( 2064): addRegionSamplingListener pid: 4246, Area: [2288, 0, 2400, 1080], 
+stopLayerName: NavigationBar_displayId_0#95
+12-07 12:48:53.808 D/Transition( 2852): collectOrderChanges onTopTasksEnd: [Task{e0cceee #1967 type=standard 
+A=10511:com.wavechord.app.debug}], reportedOnTop:null, mOnTopTasksStart: [Task{e0cceee #1967 type=standard 
+A=10511:com.wavechord.app.debug}], TDA child: [Task{cd0b48b #2 type=undefined}, Task{bd82999 #1460 type=standard 
+A=10325:com.google.android.apps.docs}, Task{7e06a35 #1924 type=standard 
+A=10344:com.google.android.apps.docs.editors.docs}, Task{a628221 #1923 type=standard 
+A=10344:com.google.android.apps.docs.editors.docs}, Task{89b2e2d #1927 type=standard A=10201:com.coloros.alarmclock 
+nonResizable}, Task{8ab323f #1933 type=standard A=10212:com.gpsmapcamera.geotagginglocationonphoto}, Task{f6d23f3 
+#1892 type=standard A=10341:com.openai.chatgpt}, Task{d13b6c8 #1954 type=standard A=10176:com.android.chrome}, 
+Task{d25ef4c #1955 type=standard A=10183:com.google.android.gm}, Task{b56ee95 #1957 type=standard 
+A=10325:com.google.android.apps.docs}, Task{a868397 #1960 type=standard A=10145:com.android.mms}, Task{691fa80 #1958 
+type=standard A=10506:com.instagram.android}, Task{d2c16f3 #1964 type=standard 
+I=com.google.android.gms/.nearby.sharing.main.MainActivity}, Task{3165f48 #1965 type=standard 
+I=com.zerodha.kite3/.MainActivity}, Task{4b55b5d #1966 type=standard A=1000:com.android.settings.root}, Task{ec9d902 
+#1 type=home}, Task{9f7ee9a #1962 type=standard A=10366:com.mxtech.videoplayer.ad}, Task{e0cceee #1967 type=standard 
+A=10511:com.wavechord.app.debug}]
+12-07 12:48:53.809 D/OplusFlexibleActivityTransitionManager( 2852): fixTransitType type result:6, targets: 
+[ChangeInfo{f2bf783 container=Task{e0cceee #1967 type=standard A=10511:com.wavechord.app.debug} flags=0x0}, 
+ChangeInfo{d747d00 container=DefaultTaskDisplayArea@36895122 flags=0x10}, ChangeInfo{6af6939 container=Display{#0 
+state=ON size=2400x1080 ROTATION_90} flags=0x0}]
+12-07 12:48:53.811 D/OplusTransitionController( 2852): onTransactionReady, transition: 16104, info: {id=16104 t=CHANGE 
+f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{6768114 Task{e0cceee #1967 type=standard 
+A=10511:com.wavechord.app.debug}}} m=CHANGE f=NONE p=WCT{RemoteToken{8b5b4ae DefaultTaskDisplayArea@36895122}} 
+leash=Surface(name=Task=1967)/@0x129ef67 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) 
+d=0 r=0->1:0 taskParent=-1},{WCT{RemoteToken{8b5b4ae DefaultTaskDisplayArea@36895122}} m=CHANGE 
+f=FLAG_IS_TASK_DISPLAY_AREA p=WCT{RemoteToken{eff224f Display{#0 state=ON size=2400x1080 ROTATION_90}}} 
+leash=Surface(name=DefaultTaskDisplayArea)/@0xec1a929 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) 
+epz=Point(2400, 1080) d=0 r=0->1:-1},{WCT{RemoteToken{eff224f Display{#0 state=ON size=2400x1080 ROTATION_90}}} 
+m=CHANGE f=IS_DISPLAY leash=Surface(name=WindowedMagnification:0:64)/@0x79eee38 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 
+0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->1:-1 snapshot=Surface(name=RotationLayer)/@0xcd32996}] 
+12-07 12:48:53.811 D/OplusTransitionController( 2852): , mNeedCanvasExitAnim=false, mMergeSecondTaskAnimation=false, 
+mIsLaunchUnityStart=false, mIsLaunchFromAssistantByDefault=false, mSkipRemoteTransitionfalse, 
+mIsStartFromKeyguard=false flags=0x0, mWCT=null, mIsOpenMergeToInValidPredictive=false, mPromoteTaskWhenKeyguard-1, 
+mRootLayerZOrderArray={}}]}, targets : [ChangeInfo{f2bf783 container=Task{e0cceee #1967 type=standard 
+A=10511:com.wavechord.app.debug} flags=0x0}, ChangeInfo{d747d00 container=DefaultTaskDisplayArea@36895122 flags=0x10}, 
+ChangeInfo{6af6939 container=Display{#0 state=ON size=2400x1080 ROTATION_90} flags=0x0}], participants: {Display{#0 
+state=ON size=2400x1080 ROTATION_90}, Task{e0cceee #1967 type=standard A=10511:com.wavechord.app.debug}}
+12-07 12:48:53.814 V/WindowManager( 2852):         {WCT{RemoteToken{6768114 Task{e0cceee #1967 type=standard 
+A=10511:com.wavechord.app.debug}}} m=CHANGE f=NONE p=WCT{RemoteToken{8b5b4ae DefaultTaskDisplayArea@36895122}} 
+leash=Surface(name=Task=1967)/@0x129ef67 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) 
+d=0 r=0->1:0 taskParent=-1},
+12-07 12:48:53.814 V/WindowManager( 2852):         {WCT{RemoteToken{8b5b4ae DefaultTaskDisplayArea@36895122}} m=CHANGE 
+f=FLAG_IS_TASK_DISPLAY_AREA p=WCT{RemoteToken{eff224f Display{#0 state=ON size=2400x1080 ROTATION_90}}} 
+leash=Surface(name=DefaultTaskDisplayArea)/@0xec1a929 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) 
+epz=Point(2400, 1080) d=0 r=0->1:-1},
+12-07 12:48:53.814 V/WindowManager( 2852):         {WCT{RemoteToken{eff224f Display{#0 state=ON size=2400x1080 
+ROTATION_90}}} m=CHANGE f=IS_DISPLAY leash=Surface(name=WindowedMagnification:0:64)/@0x79eee38 sb=Rect(0, 0 - 1080, 
+2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->1:-1}
+12-07 12:48:53.815 V/WindowManagerShell( 4246):         {m=CHANGE f=NONE 
+p=WCT{android.window.IWindowContainerToken$Stub$Proxy@639c5dd} leash=Surface(name=Task=1967)/@0xf6096ab sb=Rect(0, 0 - 
+1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->1:0 taskParent=-1},
+12-07 12:48:53.815 V/WindowManagerShell( 4246):         {m=CHANGE f=FLAG_IS_TASK_DISPLAY_AREA 
+p=WCT{android.window.IWindowContainerToken$Stub$Proxy@6d0c552} leash=Surface(name=DefaultTaskDisplayArea)/@0xb52c0a1 
+sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->1:-1},
+12-07 12:48:53.815 V/WindowManagerShell( 4246):         {m=CHANGE f=IS_DISPLAY 
+leash=Surface(name=WindowedMagnification:0:64)/@0x67342c6 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) 
+epz=Point(2400, 1080) d=0 r=0->1:-1 snapshot=Surface(name=RotationLayer)/@0x88ff287}
+12-07 12:48:53.817 V/WindowManagerShell( 4246): start OnePuttTransition animation, info = {id=16104 t=CHANGE f=0x0 
+trk=0 r=[0@Point(0, 0)] c=[{m=CHANGE f=NONE p=WCT{android.window.IWindowContainerToken$Stub$Proxy@639c5dd} 
+leash=Surface(name=Task=1967)/@0xf6096ab sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) 
+d=0 r=0->1:0 taskParent=-1},{m=CHANGE f=FLAG_IS_TASK_DISPLAY_AREA 
+p=WCT{android.window.IWindowContainerToken$Stub$Proxy@6d0c552} leash=Surface(name=DefaultTaskDisplayArea)/@0xb52c0a1 
+sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->1:-1},{m=CHANGE f=IS_DISPLAY 
+leash=Surface(name=WindowedMagnification:0:64)/@0x67342c6 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) 
+epz=Point(2400, 1080) d=0 r=0->1:-1 snapshot=Surface(name=RotationLayer)/@0x88ff287}] 
+12-07 12:48:53.817 D/FlexibleTaskTransitionHandler( 4246):  performAnimation transition:android.os.BinderProxy@10bd4f4 
+,info:{id=16104 t=CHANGE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{m=CHANGE f=NONE 
+p=WCT{android.window.IWindowContainerToken$Stub$Proxy@639c5dd} leash=Surface(name=Task=1967)/@0xf6096ab sb=Rect(0, 0 - 
+1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->1:0 taskParent=-1},{m=CHANGE 
+f=FLAG_IS_TASK_DISPLAY_AREA p=WCT{android.window.IWindowContainerToken$Stub$Proxy@6d0c552} 
+leash=Surface(name=DefaultTaskDisplayArea)/@0xb52c0a1 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) 
+epz=Point(2400, 1080) d=0 r=0->1:-1},{m=CHANGE f=IS_DISPLAY leash=Surface(name=WindowedMagnification:0:64)/@0x67342c6 
+sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->1:-1 
+snapshot=Surface(name=RotationLayer)/@0x88ff287}] 
+12-07 12:48:53.817 D/FlexibleTaskTransitionHandler( 4246):  no need handler this transitionInfo: {id=16104 t=CHANGE 
+f=0x0 trk=0 r=[0@Point(0, 0)] c=[{m=CHANGE f=NONE p=WCT{android.window.IWindowContainerToken$Stub$Proxy@639c5dd} 
+leash=Surface(name=Task=1967)/@0xf6096ab sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) 
+d=0 r=0->1:0 taskParent=-1},{m=CHANGE f=FLAG_IS_TASK_DISPLAY_AREA 
+p=WCT{android.window.IWindowContainerToken$Stub$Proxy@6d0c552} leash=Surface(name=DefaultTaskDisplayArea)/@0xb52c0a1 
+sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->1:-1},{m=CHANGE f=IS_DISPLAY 
+leash=Surface(name=WindowedMagnification:0:64)/@0x67342c6 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) 
+epz=Point(2400, 1080) d=0 r=0->1:-1 snapshot=Surface(name=RotationLayer)/@0x88ff287}] 
+12-07 12:48:53.817 V/WindowManagerShell( 4246): start default transition animation, info = {id=16104 t=CHANGE f=0x0 
+trk=0 r=[0@Point(0, 0)] c=[{m=CHANGE f=NONE p=WCT{android.window.IWindowContainerToken$Stub$Proxy@639c5dd} 
+leash=Surface(name=Task=1967)/@0xf6096ab sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) 
+d=0 r=0->1:0 taskParent=-1},{m=CHANGE f=FLAG_IS_TASK_DISPLAY_AREA 
+p=WCT{android.window.IWindowContainerToken$Stub$Proxy@6d0c552} leash=Surface(name=DefaultTaskDisplayArea)/@0xb52c0a1 
+sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->1:-1},{m=CHANGE f=IS_DISPLAY 
+leash=Surface(name=WindowedMagnification:0:64)/@0x67342c6 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 2400, 1080) 
+epz=Point(2400, 1080) d=0 r=0->1:-1 snapshot=Surface(name=RotationLayer)/@0x88ff287}] 
+12-07 12:48:53.819 D/HWUI    ( 4246): createSurface new attribs array
+12-07 12:48:53.819 D/libEGL  ( 4246): this is from skia gles
+12-07 12:48:53.821 W/FlexibleSubDisplayTransition( 4246): found task change:{m=CHANGE f=NONE 
+p=WCT{android.window.IWindowContainerToken$Stub$Proxy@639c5dd} leash=Surface(name=Task=1967)/@0xf6096ab sb=Rect(0, 0 - 
+1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->1:0 taskParent=-1}
+12-07 12:48:53.821 D/HWUI    ( 4246): createSurface new attribs array
+12-07 12:48:53.821 D/libEGL  ( 4246): this is from skia gles
+12-07 12:48:53.823 I/OplusSurfaceFlinger( 2064): setProjection, orientation[ROTATION_90], layerStackSpace[Rect(0, 0, 
+2400, 1080)], orientedDisplaySpace[Rect(0, 0, 2400, 1080)]
+12-07 12:48:53.826 I/SurfaceControl( 4246):  setExtendedRangeBrightness 
+sc=Surface(name=StatusBar)/@0x7dc7434,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:53.826 W/FlexibleSubDisplayTransition( 4246): found task change:{m=CHANGE f=NONE 
+p=WCT{android.window.IWindowContainerToken$Stub$Proxy@639c5dd} leash=Surface(name=Task=1967)/@0xf6096ab sb=Rect(0, 0 - 
+1080, 2400) eb=Rect(0, 0 - 2400, 1080) epz=Point(2400, 1080) d=0 r=0->1:0 taskParent=-1}
+12-07 12:48:53.826 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:53.827 I/SurfaceControl( 4246):  setExtendedRangeBrightness 
+sc=Surface(name=ScreenDecorOverlay)/@0xbc8c3d8,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:53.857 D/SurfaceAnimationRunner( 2852): onAnimationStart:Surface(name=Surface(name=WindowToken{15d57cf 
+type=2000 android.os.BinderProxy@7c082a9})/@0x4715804 - animation-leash of token_transform)/@0x3980671
+12-07 12:48:53.857 D/SurfaceAnimationRunner( 2852): onAnimationEnd:Surface(name=Surface(name=WindowToken{15d57cf 
+type=2000 android.os.BinderProxy@7c082a9})/@0x4715804 - animation-leash of token_transform)/@0x3980671
+12-07 12:48:53.867 I/WaveChordPlayer(17384): {"event":"webview_layout","videoId":"TG-wJ5AmEQY","androidSdk":36,"android
+Release":"16","width":2400,"height":603,"parentWidth":2400,"parentHeight":603,"hardwareAccelerated":true,"layerType":0,
+"visibility":0,"shown":true,"alpha":1,"attached":true,"surfaces":"none_in_view_tree"}
+12-07 12:48:53.868 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:53.880 I/WaveChordPlayer(17384): 
+{"event":"console","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRelease":"16","level":"LOG","message":"[WC_DIAG] {\"
+tag\":\"size_synced\",\"winW\":941,\"winH\":192,\"dpr\":2.549999952316284,\"elTag\":\"DIV\",\"elW\":941,\"elH\":193,\"e
+lTop\":0,\"elLeft\":0,\"display\":\"block\",\"visibility\":\"visible\",\"opacity\":\"1\",\"zIndex\":\"auto\",\"iframeCo
+unt\":1,\"iframeW\":941,\"iframe","line":84,"source":"https:\/\/appassets.androidplatform.net\/assets\/youtube_embed.ht
+ml"}
+12-07 12:48:53.880 I/chromium(17384): [INFO:CONSOLE:84] "[WC_DIAG] {"tag":"size_synced","winW":941,"winH":192,"dpr":2.5
+49999952316284,"elTag":"DIV","elW":941,"elH":193,"elTop":0,"elLeft":0,"display":"block","visibility":"visible","opacity
+":"1","zIndex":"auto","iframeCount":1,"iframeW":941,"iframeH":193,"iframeDisplay":"block","iframeVisibility":"visible",
+"iframeOpacity":"1","documentVisible":true,"apiReady":true,"videoId":"TG-wJ5AmEQY","playerState":1,"posSec":5.83}", 
+source: https://appassets.androidplatform.net/assets/youtube_embed.html?videoId=TG-wJ5AmEQY (84)
+12-07 12:48:53.894 D/HWUI    ( 4246): createSurface new attribs array
+12-07 12:48:53.894 D/libEGL  ( 4246): this is from skia gles
+12-07 12:48:53.898 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:53.899 I/SurfaceControl( 4246):  setExtendedRangeBrightness 
+sc=Surface(name=ScreenDecorOverlayBottom)/@0x80659ba,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:53.903 I/SystemUi--Volume( 4246): VolumeListAdapter-->removeItem WaveChord Devtrue
+12-07 12:48:53.917 I/WaveChordPlayer(17384): {"event":"iframe_diag","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":null,"code":null,"tag":"size_synced","apiReady":true,"playerWidth":941,"playerHeight":193,"iframeCou
+nt":1,"iframeWidth":941,"iframeHeight":193,"visibility":"visible","iframeVisibility":"visible","documentVisible":true,"
+positionSeconds":5.83}
+12-07 12:48:53.924 I/WaveChordPlayer(17384): 
+{"event":"console","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRelease":"16","level":"LOG","message":"[WC_DIAG] {\"
+tag\":\"size_synced\",\"winW\":941,\"winH\":236,\"dpr\":2.549999952316284,\"elTag\":\"DIV\",\"elW\":941,\"elH\":236,\"e
+lTop\":0,\"elLeft\":0,\"display\":\"block\",\"visibility\":\"visible\",\"opacity\":\"1\",\"zIndex\":\"auto\",\"iframeCo
+unt\":1,\"iframeW\":941,\"iframe","line":84,"source":"https:\/\/appassets.androidplatform.net\/assets\/youtube_embed.ht
+ml"}
+12-07 12:48:53.924 I/chromium(17384): [INFO:CONSOLE:84] "[WC_DIAG] {"tag":"size_synced","winW":941,"winH":236,"dpr":2.5
+49999952316284,"elTag":"DIV","elW":941,"elH":236,"elTop":0,"elLeft":0,"display":"block","visibility":"visible","opacity
+":"1","zIndex":"auto","iframeCount":1,"iframeW":941,"iframeH":236,"iframeDisplay":"block","iframeVisibility":"visible",
+"iframeOpacity":"1","documentVisible":true,"apiReady":true,"videoId":"TG-wJ5AmEQY","playerState":1,"posSec":5.92}", 
+source: https://appassets.androidplatform.net/assets/youtube_embed.html?videoId=TG-wJ5AmEQY (84)
+12-07 12:48:53.938 I/WaveChordPlayer(17384): {"event":"iframe_diag","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":null,"code":null,"tag":"size_synced","apiReady":true,"playerWidth":941,"playerHeight":236,"iframeCou
+nt":1,"iframeWidth":941,"iframeHeight":236,"visibility":"visible","iframeVisibility":"visible","documentVisible":true,"
+positionSeconds":5.92}
+12-07 12:48:53.938 I/SurfaceControl( 4246):  setExtendedRangeBrightness 
+sc=Surface(name=ScreenDecorOverlay)/@0xbc8c3d8,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:53.956 I/SurfaceControl( 4246):  setExtendedRangeBrightness 
+sc=Surface(name=ScreenDecorOverlayBottom)/@0x80659ba,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:54.072 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:54.299 D/OplusTransitionController( 2852):    ChangeInfo{f2bf783 container=Task{e0cceee #1967 
+type=standard A=10511:com.wavechord.app.debug} flags=0x0}
+12-07 12:48:54.300 D/FlexibleTaskTransitionController( 2852):    ChangeInfo{f2bf783 container=Task{e0cceee #1967 
+type=standard A=10511:com.wavechord.app.debug} flags=0x0}
+12-07 12:48:54.302 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:54.372 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:54.672 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:54.934 D/MediaSessionService( 2852): dispatchVolumeKeyEvent, pkg=com.wavechord.app.debug, 
+opPkg=com.wavechord.app.debug, pid=17384, uid=10511, asSystem=true, event=KeyEvent { action=ACTION_DOWN, 
+keyCode=KEYCODE_VOLUME_DOWN, scanCode=114, metaState=0, flags=0x8, repeatCount=0, eventTime=425689530657000, 
+downTime=425689530657000, deviceId=3, source=0x101, displayId=-1 }, stream=-2147483648, musicOnly=false
+12-07 12:48:54.973 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:54.978 I/SystemUi--Volume( 4246): VolumeListAdapter-->removeItem WaveChord Devtrue
+12-07 12:48:55.001 D/MediaSessionService( 2852): dispatchVolumeKeyEvent, pkg=com.wavechord.app.debug, 
+opPkg=com.wavechord.app.debug, pid=17384, uid=10511, asSystem=true, event=KeyEvent { action=ACTION_UP, 
+keyCode=KEYCODE_VOLUME_DOWN, scanCode=114, metaState=0, flags=0x8, repeatCount=0, eventTime=425689751809000, 
+downTime=425689530657000, deviceId=3, source=0x101, displayId=-1 }, stream=-2147483648, musicOnly=false
+12-07 12:48:55.020 D/OplusGameRotationService( 2852): stopRotationInGame: check windowContainer = 
+ActivityRecord{233146096 u0 com.wavechord.app.debug/com.wavechord.app.MainActivity t1967}
+12-07 12:48:55.020 I/WindowManager( 2852): Display id 0 rotation changed to ROTATION_0 (0) from ROTATION_90 (1), 
+lastOrientation = SCREEN_ORIENTATION_UNSPECIFIED (-1) lastOrientationSource = ActivityRecord{233146096 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity t1967}
+12-07 12:48:55.027 I/SystemUi--Volume( 4246): VolumeListAdapter-->removeItem WaveChord Devtrue
+12-07 12:48:55.029 I/SystemUi--Volume( 4246): VolumeListAdapter-->removeItem WaveChord Devtrue
+12-07 12:48:55.043 D/SurfaceAnimationRunner( 2852): onAnimationStart:Surface(name=Surface(name=WindowToken{15d57cf 
+type=2000 android.os.BinderProxy@7c082a9})/@0x4715804 - animation-leash of token_transform)/@0xb2e57fd
+12-07 12:48:55.044 D/SurfaceAnimationRunner( 2852): onAnimationEnd:Surface(name=Surface(name=WindowToken{15d57cf 
+type=2000 android.os.BinderProxy@7c082a9})/@0x4715804 - animation-leash of token_transform)/@0xb2e57fd
+12-07 12:48:55.044 D/SurfaceAnimationRunner( 2852): onAnimationStart:Surface(name=Surface(name=WindowToken{a83f5c5 
+type=2314 android.os.BinderProxy@680743c})/@0x9d68f47 - animation-leash of token_transform)/@0xa6c6fa7
+12-07 12:48:55.044 D/SurfaceAnimationRunner( 2852): onAnimationEnd:Surface(name=Surface(name=WindowToken{a83f5c5 
+type=2314 android.os.BinderProxy@680743c})/@0x9d68f47 - animation-leash of token_transform)/@0xa6c6fa7
+12-07 12:48:55.095 D/FlexibleTaskController( 2852): changeConfigForFlexibleTask for this task is not 
+flexible:Task{e0cceee #1967 type=standard A=10511:com.wavechord.app.debug}
+12-07 12:48:55.095 D/ActivityTaskManager( 2852): Checking to restart ActivityRecord{233146096 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity t1967}: changed=0x = 480; handles=0xd83; 
+12-07 12:48:55.096 D/FlexibleTaskController( 2852): isSupportFlexibleWindow target = 
+com.wavechord.app.debug/com.wavechord.app.MainActivity callPkg = FlexibleTaskController support = true ,caller = 2852
+12-07 12:48:55.097 D/ActivityRecordExtImpl( 2852): hookShouldRelaunchLocked,  state: true , ar: 
+ComponentInfo{com.wavechord.app.debug/com.wavechord.app.MainActivity} , reason:  adjustedChanges={CONFIG_ORIENTATION, 
+CONFIG_SCREEN_SIZE}
+12-07 12:48:55.099 I/WindowManager( 2852): Window{8560be0 u0 com.wavechord.app.debug/com.wavechord.app.MainActivity} 
+state from HAS_DRAWN to DRAW_PENDING; reason: updateResizingWindowIfNeeded
+12-07 12:48:55.119 I/GoogleInputMethodService( 7644): GoogleInputMethodService.onStartInput():1614 
+onStartInput(EditorInfo{EditorInfo{packageName=com.wavechord.app.debug, inputType=0, inputTypeString=NULL, 
+enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, 
+actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, 
+fieldId=0, fieldName=null, extras=Bundle[{com.oplus.im.WINDOW_MODE=1, com.oplus.im.SCENES=0}], hintText=null, 
+hintLocales=[], initialToolType=0}}, true)
+12-07 12:48:55.135 D/OplusAONSmartDim( 2852): onWakeLockReleaseLocked: lock=127105316, flags=0x2000000a, 
+packageName=android, tag="WindowManager/displayId:0", ws=WorkSource{10511 com.wavechord.app.debug}, uid=1000, pid=2852
+12-07 12:48:55.142 I/WaveChordPlayer(17384): {"event":"configuration","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidR
+elease":"16","orientation":1,"screenWidthDp":424,"screenHeightDp":941}
+12-07 12:48:55.142 I/WaveChordPlayer(17384): {"event":"ON_CREATE","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRelea
+se":"16","inPip":false,"width":2400,"height":603,"attached":true}
+12-07 12:48:55.142 I/WaveChordPlayer(17384): {"event":"ON_START","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidReleas
+e":"16","inPip":false,"width":2400,"height":603,"attached":true}
+12-07 12:48:55.142 I/WaveChordPlayer(17384): {"event":"ON_RESUME","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRelea
+se":"16","inPip":false,"width":2400,"height":603,"attached":true}
+12-07 12:48:55.143 E/SmartSidebar.SurfaceConfigurationUtil( 7838): HLogµ£¬σê¥σºïσîû-->(main)sys density is: 480
+12-07 12:48:55.143 E/SmartSidebar.SurfaceConfigurationUtil( 7838): HLogµ£¬σê¥σºïσîû-->(main)sys screen size is: 1080 
+2400
+12-07 12:48:55.143 D/SurfaceConfigurationUtil( 7838): SmartSideBar resetDisplayDensity width: 1080 height: 2400 des 480
+12-07 12:48:55.143 E/SmartSidebar.SurfaceConfigurationUtil( 7838): HLogµ£¬σê¥σºïσîû-->(main)isLandScape:false
+12-07 12:48:55.143 E/SmartSidebar.SurfaceConfigurationUtil( 7838): HLogµ£¬σê¥σºïσîû-->(main)SmartSideBar 
+resetScreenDpiAndDensity start
+12-07 12:48:55.143 E/SmartSidebar.SurfaceConfigurationUtil( 7838): HLogµ£¬σê¥σºïσîû-->(main)SmartSideBar 
+resetScreenDpiAndDensity end
+12-07 12:48:55.143 E/SmartSidebar.SurfaceConfigurationUtil( 7838): HLogµ£¬σê¥σºïσîû-->(main)get rotation from 
+configuration winConfig: 0
+12-07 12:48:55.143 E/SmartSidebar.SurfaceConfigurationUtil( 7838): HLogµ£¬σê¥σºïσîû-->(main)resetRotationAndFoldState 
+FoldState:fd -- false 1 360
+12-07 12:48:55.146 E/SmartSidebar.SurfaceConfigurationUtil( 7838): HLogµ£¬σê¥σºïσîû-->(main)resetRotationAndFoldState 
+rotation:-1 mRotation:0 mFoldState:fd mIsTablet:false  configuration = {1.0 ??mcc??mnc [en_GB,ta_IN] ldltr sw360dp 
+w360dp h753dp 480dpi nrml long widecg port night finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) 
+mAppBounds=Rect(0, 0 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 
+mWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0} s.33677 
+fontWeightAdjustment=0mThemeChanged= 1, mThemeChangedFlags= 15e000000001, mFlipFont= 0, mScenario= 0, 
+mAccessibleChanged= -1, mUxIconConfig= 1e177010400071, mMaterialColor= 40017, mUserId= 0, mFontUserId= 0, 
+mFontVariationSettings= 261, mFoldingAngle = -1.0, mIconPackName= , mDarkModeBackgroundMaxL= 8.0, 
+mDarkModeDialogBgMaxL= 27.0, mDarkModeForegroundMinL= 100.0, mOplusConfigType= 1, mOplusChangedConfigs= 0, OpSans= -1, 
+mBurmeseFontFlag= 2, mFlag= 0, mExtraFlag= 0, mFlexibleActivitySuitable= -1, mPuttDisplayFlag= -1}
+12-07 12:48:55.149 I/WindowManager( 2852): Window{aef5a15 u0 OplusVolumeDialogImpl} state from NO_SURFACE to 
+DRAW_PENDING; reason: resetDrawState
+12-07 12:48:55.151 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:55.152 W/VRI[OplusVolumeDialogImpl]( 4246): updateBlastSurfaceIfNeeded, surfaceSize:Point(1080, 2400), 
+lastSurfaceSize:Point(0, 0), format:-2, blastBufferQueue:null
+12-07 12:48:55.160 D/HWUI    ( 4246): createSurface new attribs array
+12-07 12:48:55.160 D/libEGL  ( 4246): this is from skia gles
+12-07 12:48:55.161 I/SurfaceControl( 4246):  setExtendedRangeBrightness 
+sc=Surface(name=OplusVolumeDialogImpl)/@0xf14e45f,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:55.173 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:55.182 D/ViewRootImplExtImpl(17384): wrapConfigInfoIntoFlags rotation=0, smallestScreenWidthDp=424, 
+residentWS=false, scenario=0, bounds=Rect(0, 0 - 1080, 2400), relayoutAsync=true, flags=0, newFlags=1258304768, 
+title=com.wavechord.app.debug/com.wavechord.app.MainActivity
+12-07 12:48:55.183 V/WindowManager( 2852): Relayout Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}: viewVisibility=0, oldvis=0, req=1080x2400 , apr = 0, 
+12-07 12:48:55.183 D/VRI[MainActivity](17384): relayoutWindow result, sizeChanged:true, surfaceControlChanged:false, 
+transformHintChanged:true, mSurfaceSize:Point(1080, 2400), mLastSurfaceSize:Point(2400, 1080), mWidth:2400, 
+mHeight:1080, requestedWidth:1080, requestedHeight:2400, transformHint:0, installOrientation:0, displayRotation:0, 
+isSurfaceValid:true, attr.flag:-2122251904, tmpFrames:ClientWindowFrames{frame=[0,0][1080,2400] 
+display=[0,0][1080,2400] parentFrame=[0,0][1080,2400]}, relayoutAsync:true, mSyncSeqId:0
+12-07 12:48:55.184 W/VRI[MainActivity](17384): updateBlastSurfaceIfNeeded, surfaceSize:Point(1080, 2400), 
+lastSurfaceSize:Point(2400, 1080), format:-1, blastBufferQueue:android.graphics.BLASTBufferQueue@5471d97
+12-07 12:48:55.185 D/HWUI    (17384): createSurface new attribs array
+12-07 12:48:55.185 D/libEGL  (17384): this is from skia gles
+12-07 12:48:55.188 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:55.188 D/HWUI    ( 4246): SkiaOpenGLPipeline::setSurface: this=0xb4000077c87a5ac0, surface=NULL
+12-07 12:48:55.190 I/WindowManager( 2852): Window{aef5a15 u0 OplusVolumeDialogImpl} state from HAS_DRAWN to 
+NO_SURFACE; reason: destroySurface
+12-07 12:48:55.191 I/WaveChordPlayer(17384): {"event":"webview_layout","videoId":"TG-wJ5AmEQY","androidSdk":36,"android
+Release":"16","width":1080,"height":1923,"parentWidth":1080,"parentHeight":1923,"hardwareAccelerated":true,"layerType":
+0,"visibility":0,"shown":true,"alpha":1,"attached":true,"surfaces":"none_in_view_tree"}
+12-07 12:48:55.193 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:55.197 D/HWUI    ( 7838): createSurface new attribs array
+12-07 12:48:55.200 D/libEGL  ( 7838): this is from skia gles
+12-07 12:48:55.203 I/SurfaceControl( 7838):  setExtendedRangeBrightness 
+sc=Surface(name=OplusOSEdgeFloatBar)/@0x8afa64b,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:55.205 I/SurfaceControl(17384):  setExtendedRangeBrightness sc=Surface(name=com.wavechord.app.debug/com.wav
+echord.app.MainActivity)/@0x34bbbb9,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:55.214 E/OneHandedSurfaceTransactionHelper( 4246): onConfigurationChanged(), mCornerRadius=76.0
+12-07 12:48:55.226 I/WindowManager( 2852): finishDrawing of orientation change: Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} 126ms
+12-07 12:48:55.226 D/WindowManager( 2852): onSyncFinishedDrawing: Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:55.226 I/WindowManager( 2852): finishDrawing skipLayout:false,syncSeqId=0,mPrepareSyncSeqId=0 
+Window{8560be0 u0 com.wavechord.app.debug/com.wavechord.app.MainActivity} 
+com.android.server.wm.WindowManagerService.finishDrawingWindow:3242 com.android.server.wm.Session.finishDrawing:399 
+android.view.IWindowSession$Stub.onTransact:793 
+12-07 12:48:55.226 I/WindowManager( 2852): Window{8560be0 u0 com.wavechord.app.debug/com.wavechord.app.MainActivity} 
+state from DRAW_PENDING to COMMIT_DRAW_PENDING; reason: finishDrawingLocked
+12-07 12:48:55.228 I/WindowManager( 2852): Window{8560be0 u0 com.wavechord.app.debug/com.wavechord.app.MainActivity} 
+state from COMMIT_DRAW_PENDING to READY_TO_SHOW; reason: commitFinishDrawingLocked
+12-07 12:48:55.228 D/ActivityTaskManager( 2852): Clearing startingData for activity=ActivityRecord{233146096 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity t1967} mStartingData=null mStartingSurface=null
+12-07 12:48:55.228 D/QuickBackInputPolicy( 2852): setAppLaunchEndTime update timePair=Pair{ActivityRecord{233146096 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity t1967} 425689985}
+12-07 12:48:55.228 I/WindowManager( 2852): Window{8560be0 u0 com.wavechord.app.debug/com.wavechord.app.MainActivity} 
+state from READY_TO_SHOW to HAS_DRAWN; reason: performShowLocked
+12-07 12:48:55.228 D/OplusAONSmartDim( 2852): onWakeLockAcquireLocked: lock=127105316, flags=0x2000000a, 
+packageName=android, tag="WindowManager/displayId:0", ws=WorkSource{10511 com.wavechord.app.debug}, uid=1000, pid=2852
+12-07 12:48:55.229 D/Transition( 2852): collectOrderChanges onTopTasksEnd: [Task{e0cceee #1967 type=standard 
+A=10511:com.wavechord.app.debug}], reportedOnTop:null, mOnTopTasksStart: [Task{e0cceee #1967 type=standard 
+A=10511:com.wavechord.app.debug}], TDA child: [Task{cd0b48b #2 type=undefined}, Task{bd82999 #1460 type=standard 
+A=10325:com.google.android.apps.docs}, Task{7e06a35 #1924 type=standard 
+A=10344:com.google.android.apps.docs.editors.docs}, Task{a628221 #1923 type=standard 
+A=10344:com.google.android.apps.docs.editors.docs}, Task{89b2e2d #1927 type=standard A=10201:com.coloros.alarmclock 
+nonResizable}, Task{8ab323f #1933 type=standard A=10212:com.gpsmapcamera.geotagginglocationonphoto}, Task{f6d23f3 
+#1892 type=standard A=10341:com.openai.chatgpt}, Task{d13b6c8 #1954 type=standard A=10176:com.android.chrome}, 
+Task{d25ef4c #1955 type=standard A=10183:com.google.android.gm}, Task{b56ee95 #1957 type=standard 
+A=10325:com.google.android.apps.docs}, Task{a868397 #1960 type=standard A=10145:com.android.mms}, Task{691fa80 #1958 
+type=standard A=10506:com.instagram.android}, Task{d2c16f3 #1964 type=standard 
+I=com.google.android.gms/.nearby.sharing.main.MainActivity}, Task{3165f48 #1965 type=standard 
+I=com.zerodha.kite3/.MainActivity}, Task{4b55b5d #1966 type=standard A=1000:com.android.settings.root}, Task{ec9d902 
+#1 type=home}, Task{9f7ee9a #1962 type=standard A=10366:com.mxtech.videoplayer.ad}, Task{e0cceee #1967 type=standard 
+A=10511:com.wavechord.app.debug}]
+12-07 12:48:55.230 D/OplusFlexibleActivityTransitionManager( 2852): fixTransitType type result:6, targets: 
+[ChangeInfo{77fb000 container=Task{e0cceee #1967 type=standard A=10511:com.wavechord.app.debug} flags=0x0}, 
+ChangeInfo{8fe2039 container=DefaultTaskDisplayArea@36895122 flags=0x10}, ChangeInfo{71b467e container=Display{#0 
+state=ON size=1080x2400 ROTATION_0} flags=0x0}]
+12-07 12:48:55.234 D/OplusTransitionController( 2852): onTransactionReady, transition: 16105, info: {id=16105 t=CHANGE 
+f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{6768114 Task{e0cceee #1967 type=standard 
+A=10511:com.wavechord.app.debug}}} m=CHANGE f=NONE p=WCT{RemoteToken{8b5b4ae DefaultTaskDisplayArea@36895122}} 
+leash=Surface(name=Task=1967)/@0x129ef67 sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) 
+d=0 r=1->0:0 taskParent=-1},{WCT{RemoteToken{8b5b4ae DefaultTaskDisplayArea@36895122}} m=CHANGE 
+f=FLAG_IS_TASK_DISPLAY_AREA p=WCT{RemoteToken{eff224f Display{#0 state=ON size=1080x2400 ROTATION_0}}} 
+leash=Surface(name=DefaultTaskDisplayArea)/@0xec1a929 sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) 
+epz=Point(1080, 2400) d=0 r=1->0:-1},{WCT{RemoteToken{eff224f Display{#0 state=ON size=1080x2400 ROTATION_0}}} 
+m=CHANGE f=IS_DISPLAY leash=Surface(name=WindowedMagnification:0:64)/@0x79eee38 sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 
+0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=1->0:-1 snapshot=Surface(name=RotationLayer)/@0x942f33b}] 
+12-07 12:48:55.234 D/OplusTransitionController( 2852): , mNeedCanvasExitAnim=false, mMergeSecondTaskAnimation=false, 
+mIsLaunchUnityStart=false, mIsLaunchFromAssistantByDefault=false, mSkipRemoteTransitionfalse, 
+mIsStartFromKeyguard=false flags=0x0, mWCT=null, mIsOpenMergeToInValidPredictive=false, mPromoteTaskWhenKeyguard-1, 
+mRootLayerZOrderArray={}}]}, targets : [ChangeInfo{77fb000 container=Task{e0cceee #1967 type=standard 
+A=10511:com.wavechord.app.debug} flags=0x0}, ChangeInfo{8fe2039 container=DefaultTaskDisplayArea@36895122 flags=0x10}, 
+ChangeInfo{71b467e container=Display{#0 state=ON size=1080x2400 ROTATION_0} flags=0x0}], participants: {Display{#0 
+state=ON size=1080x2400 ROTATION_0}, Task{e0cceee #1967 type=standard A=10511:com.wavechord.app.debug}}
+12-07 12:48:55.237 V/WindowManager( 2852):         {WCT{RemoteToken{6768114 Task{e0cceee #1967 type=standard 
+A=10511:com.wavechord.app.debug}}} m=CHANGE f=NONE p=WCT{RemoteToken{8b5b4ae DefaultTaskDisplayArea@36895122}} 
+leash=Surface(name=Task=1967)/@0x129ef67 sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) 
+d=0 r=1->0:0 taskParent=-1},
+12-07 12:48:55.237 V/WindowManager( 2852):         {WCT{RemoteToken{8b5b4ae DefaultTaskDisplayArea@36895122}} m=CHANGE 
+f=FLAG_IS_TASK_DISPLAY_AREA p=WCT{RemoteToken{eff224f Display{#0 state=ON size=1080x2400 ROTATION_0}}} 
+leash=Surface(name=DefaultTaskDisplayArea)/@0xec1a929 sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) 
+epz=Point(1080, 2400) d=0 r=1->0:-1},
+12-07 12:48:55.237 V/WindowManager( 2852):         {WCT{RemoteToken{eff224f Display{#0 state=ON size=1080x2400 
+ROTATION_0}}} m=CHANGE f=IS_DISPLAY leash=Surface(name=WindowedMagnification:0:64)/@0x79eee38 sb=Rect(0, 0 - 2400, 
+1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=1->0:-1}
+12-07 12:48:55.237 V/WindowManagerShell( 4246):         {m=CHANGE f=NONE 
+p=WCT{android.window.IWindowContainerToken$Stub$Proxy@d64d0d1} leash=Surface(name=Task=1967)/@0x69ca30c sb=Rect(0, 0 - 
+2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=1->0:0 taskParent=-1},
+12-07 12:48:55.237 V/WindowManagerShell( 4246):         {m=CHANGE f=FLAG_IS_TASK_DISPLAY_AREA 
+p=WCT{android.window.IWindowContainerToken$Stub$Proxy@e32c736} leash=Surface(name=DefaultTaskDisplayArea)/@0x1a74455 
+sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=1->0:-1},
+12-07 12:48:55.237 V/WindowManagerShell( 4246):         {m=CHANGE f=IS_DISPLAY 
+leash=Surface(name=WindowedMagnification:0:64)/@0x9c82e6a sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) 
+epz=Point(1080, 2400) d=0 r=1->0:-1 snapshot=Surface(name=RotationLayer)/@0x85c3f5b}
+12-07 12:48:55.237 V/WindowManagerShell( 4246): start OnePuttTransition animation, info = {id=16105 t=CHANGE f=0x0 
+trk=0 r=[0@Point(0, 0)] c=[{m=CHANGE f=NONE p=WCT{android.window.IWindowContainerToken$Stub$Proxy@d64d0d1} 
+leash=Surface(name=Task=1967)/@0x69ca30c sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) 
+d=0 r=1->0:0 taskParent=-1},{m=CHANGE f=FLAG_IS_TASK_DISPLAY_AREA 
+p=WCT{android.window.IWindowContainerToken$Stub$Proxy@e32c736} leash=Surface(name=DefaultTaskDisplayArea)/@0x1a74455 
+sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=1->0:-1},{m=CHANGE f=IS_DISPLAY 
+leash=Surface(name=WindowedMagnification:0:64)/@0x9c82e6a sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) 
+epz=Point(1080, 2400) d=0 r=1->0:-1 snapshot=Surface(name=RotationLayer)/@0x85c3f5b}] 
+12-07 12:48:55.237 D/FlexibleTaskTransitionHandler( 4246):  performAnimation transition:android.os.BinderProxy@2e1f316 
+,info:{id=16105 t=CHANGE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{m=CHANGE f=NONE 
+p=WCT{android.window.IWindowContainerToken$Stub$Proxy@d64d0d1} leash=Surface(name=Task=1967)/@0x69ca30c sb=Rect(0, 0 - 
+2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=1->0:0 taskParent=-1},{m=CHANGE 
+f=FLAG_IS_TASK_DISPLAY_AREA p=WCT{android.window.IWindowContainerToken$Stub$Proxy@e32c736} 
+leash=Surface(name=DefaultTaskDisplayArea)/@0x1a74455 sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) 
+epz=Point(1080, 2400) d=0 r=1->0:-1},{m=CHANGE f=IS_DISPLAY leash=Surface(name=WindowedMagnification:0:64)/@0x9c82e6a 
+sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=1->0:-1 
+snapshot=Surface(name=RotationLayer)/@0x85c3f5b}] 
+12-07 12:48:55.237 D/FlexibleTaskTransitionHandler( 4246):  no need handler this transitionInfo: {id=16105 t=CHANGE 
+f=0x0 trk=0 r=[0@Point(0, 0)] c=[{m=CHANGE f=NONE p=WCT{android.window.IWindowContainerToken$Stub$Proxy@d64d0d1} 
+leash=Surface(name=Task=1967)/@0x69ca30c sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) 
+d=0 r=1->0:0 taskParent=-1},{m=CHANGE f=FLAG_IS_TASK_DISPLAY_AREA 
+p=WCT{android.window.IWindowContainerToken$Stub$Proxy@e32c736} leash=Surface(name=DefaultTaskDisplayArea)/@0x1a74455 
+sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=1->0:-1},{m=CHANGE f=IS_DISPLAY 
+leash=Surface(name=WindowedMagnification:0:64)/@0x9c82e6a sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) 
+epz=Point(1080, 2400) d=0 r=1->0:-1 snapshot=Surface(name=RotationLayer)/@0x85c3f5b}] 
+12-07 12:48:55.238 V/WindowManagerShell( 4246): start default transition animation, info = {id=16105 t=CHANGE f=0x0 
+trk=0 r=[0@Point(0, 0)] c=[{m=CHANGE f=NONE p=WCT{android.window.IWindowContainerToken$Stub$Proxy@d64d0d1} 
+leash=Surface(name=Task=1967)/@0x69ca30c sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) 
+d=0 r=1->0:0 taskParent=-1},{m=CHANGE f=FLAG_IS_TASK_DISPLAY_AREA 
+p=WCT{android.window.IWindowContainerToken$Stub$Proxy@e32c736} leash=Surface(name=DefaultTaskDisplayArea)/@0x1a74455 
+sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=1->0:-1},{m=CHANGE f=IS_DISPLAY 
+leash=Surface(name=WindowedMagnification:0:64)/@0x9c82e6a sb=Rect(0, 0 - 2400, 1080) eb=Rect(0, 0 - 1080, 2400) 
+epz=Point(1080, 2400) d=0 r=1->0:-1 snapshot=Surface(name=RotationLayer)/@0x85c3f5b}] 
+12-07 12:48:55.241 W/FlexibleSubDisplayTransition( 4246): found task change:{m=CHANGE f=NONE 
+p=WCT{android.window.IWindowContainerToken$Stub$Proxy@d64d0d1} leash=Surface(name=Task=1967)/@0x69ca30c sb=Rect(0, 0 - 
+2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=1->0:0 taskParent=-1}
+12-07 12:48:55.242 W/FlexibleSubDisplayTransition( 4246): found task change:{m=CHANGE f=NONE 
+p=WCT{android.window.IWindowContainerToken$Stub$Proxy@d64d0d1} leash=Surface(name=Task=1967)/@0x69ca30c sb=Rect(0, 0 - 
+2400, 1080) eb=Rect(0, 0 - 1080, 2400) epz=Point(1080, 2400) d=0 r=1->0:0 taskParent=-1}
+12-07 12:48:55.244 I/OplusSurfaceFlinger( 2064): setProjection, orientation[ROTATION_0], layerStackSpace[Rect(0, 0, 
+1080, 2400)], orientedDisplaySpace[Rect(0, 0, 1080, 2400)]
+12-07 12:48:55.255 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:55.272 D/HWUI    ( 4246): createSurface new attribs array
+12-07 12:48:55.272 D/libEGL  ( 4246): this is from skia gles
+12-07 12:48:55.274 I/SurfaceControl( 4246):  setExtendedRangeBrightness 
+sc=Surface(name=ScreenDecorOverlay)/@0xbc8c3d8,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:55.277 D/SurfaceAnimationRunner( 2852): onAnimationStart:Surface(name=Surface(name=WindowToken{a83f5c5 
+type=2314 android.os.BinderProxy@680743c})/@0x9d68f47 - animation-leash of token_transform)/@0xa1d74c4
+12-07 12:48:55.280 D/FlashViews_SurfaceConfigurationUtil( 4246): sys density is: 160
+12-07 12:48:55.280 D/FlashViews_SurfaceConfigurationUtil( 4246): sys screen size is: 1080 2400
+12-07 12:48:55.280 D/FlashViews_SurfaceConfigurationUtil( 4246): resetDisplayDensity to call 
+FlashViewsWindowManager.onScreenSizeChanged !
+12-07 12:48:55.284 I/WaveChordPlayer(17384): {"event":"webview_layout","videoId":"TG-wJ5AmEQY","androidSdk":36,"android
+Release":"16","width":1080,"height":1811,"parentWidth":1080,"parentHeight":1811,"hardwareAccelerated":true,"layerType":
+0,"visibility":0,"shown":true,"alpha":1,"attached":true,"surfaces":"none_in_view_tree"}
+12-07 12:48:55.293 I/WaveChordPlayer(17384): 
+{"event":"console","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRelease":"16","level":"LOG","message":"[WC_DIAG] {\"
+tag\":\"size_synced\",\"winW\":423,\"winH\":754,\"dpr\":2.549999952316284,\"elTag\":\"DIV\",\"elW\":424,\"elH\":754,\"e
+lTop\":0,\"elLeft\":0,\"display\":\"block\",\"visibility\":\"visible\",\"opacity\":\"1\",\"zIndex\":\"auto\",\"iframeCo
+unt\":1,\"iframeW\":424,\"iframe","line":84,"source":"https:\/\/appassets.androidplatform.net\/assets\/youtube_embed.ht
+ml"}
+12-07 12:48:55.293 I/chromium(17384): [INFO:CONSOLE:84] "[WC_DIAG] {"tag":"size_synced","winW":423,"winH":754,"dpr":2.5
+49999952316284,"elTag":"DIV","elW":424,"elH":754,"elTop":0,"elLeft":0,"display":"block","visibility":"visible","opacity
+":"1","zIndex":"auto","iframeCount":1,"iframeW":424,"iframeH":754,"iframeDisplay":"block","iframeVisibility":"visible",
+"iframeOpacity":"1","documentVisible":true,"apiReady":true,"videoId":"TG-wJ5AmEQY","playerState":1,"posSec":7.25}", 
+source: https://appassets.androidplatform.net/assets/youtube_embed.html?videoId=TG-wJ5AmEQY (84)
+12-07 12:48:55.300 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:55.303 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:55.305 D/HWUI    ( 4246): createSurface new attribs array
+12-07 12:48:55.305 D/libEGL  ( 4246): this is from skia gles
+12-07 12:48:55.307 I/SurfaceControl( 4246):  setExtendedRangeBrightness 
+sc=Surface(name=NavigationBar_displayId_0)/@0xe7a9a4b,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:55.313 D/HWUI    ( 4246): createSurface new attribs array
+12-07 12:48:55.313 D/libEGL  ( 4246): this is from skia gles
+12-07 12:48:55.313 I/SurfaceControl( 4246):  setExtendedRangeBrightness 
+sc=Surface(name=ScreenDecorOverlayBottom)/@0x80659ba,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:55.320 I/WaveChordPlayer(17384): 
+{"event":"console","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRelease":"16","level":"LOG","message":"[WC_DIAG] {\"
+tag\":\"size_synced\",\"winW\":423,\"winH\":710,\"dpr\":2.549999952316284,\"elTag\":\"DIV\",\"elW\":424,\"elH\":710,\"e
+lTop\":0,\"elLeft\":0,\"display\":\"block\",\"visibility\":\"visible\",\"opacity\":\"1\",\"zIndex\":\"auto\",\"iframeCo
+unt\":1,\"iframeW\":424,\"iframe","line":84,"source":"https:\/\/appassets.androidplatform.net\/assets\/youtube_embed.ht
+ml"}
+12-07 12:48:55.320 I/chromium(17384): [INFO:CONSOLE:84] "[WC_DIAG] {"tag":"size_synced","winW":423,"winH":710,"dpr":2.5
+49999952316284,"elTag":"DIV","elW":424,"elH":710,"elTop":0,"elLeft":0,"display":"block","visibility":"visible","opacity
+":"1","zIndex":"auto","iframeCount":1,"iframeW":424,"iframeH":710,"iframeDisplay":"block","iframeVisibility":"visible",
+"iframeOpacity":"1","documentVisible":true,"apiReady":true,"videoId":"TG-wJ5AmEQY","playerState":1,"posSec":7.31}", 
+source: https://appassets.androidplatform.net/assets/youtube_embed.html?videoId=TG-wJ5AmEQY (84)
+12-07 12:48:55.321 I/WaveChordPlayer(17384): {"event":"iframe_diag","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":null,"code":null,"tag":"size_synced","apiReady":true,"playerWidth":424,"playerHeight":754,"iframeCou
+nt":1,"iframeWidth":424,"iframeHeight":754,"visibility":"visible","iframeVisibility":"visible","documentVisible":true,"
+positionSeconds":7.25}
+12-07 12:48:55.321 D/HWUI    ( 4246): createSurface new attribs array
+12-07 12:48:55.321 D/libEGL  ( 4246): this is from skia gles
+12-07 12:48:55.322 I/SurfaceControl( 4246):  setExtendedRangeBrightness 
+sc=Surface(name=StatusBar)/@0x7dc7434,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:55.322 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:55.328 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:55.329 I/WaveChordPlayer(17384): {"event":"iframe_diag","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":null,"code":null,"tag":"size_synced","apiReady":true,"playerWidth":424,"playerHeight":710,"iframeCou
+nt":1,"iframeWidth":424,"iframeHeight":710,"visibility":"visible","iframeVisibility":"visible","documentVisible":true,"
+positionSeconds":7.31}
+12-07 12:48:55.344 D/SurfaceAnimationRunner( 2852): onAnimationStart:Surface(name=Surface(name=WindowToken{15d57cf 
+type=2000 android.os.BinderProxy@7c082a9})/@0x4715804 - animation-leash of token_transform)/@0xcd4985c
+12-07 12:48:55.344 D/SurfaceAnimationRunner( 2852): onAnimationEnd:Surface(name=Surface(name=WindowToken{15d57cf 
+type=2000 android.os.BinderProxy@7c082a9})/@0x4715804 - animation-leash of token_transform)/@0xcd4985c
+12-07 12:48:55.358 D/SurfaceFlinger( 2064): removeRegionSamplingListener pid: 4246
+12-07 12:48:55.359 D/SurfaceFlinger( 2064): addRegionSamplingListener pid: 4246, Area: [0, 2288, 1080, 2400], 
+stopLayerName: NavigationBar_displayId_0#95
+12-07 12:48:55.382 I/SystemUi--Volume( 4246): VolumeListAdapter-->removeItem WaveChord Devtrue
+12-07 12:48:55.398 I/SurfaceControl( 4246):  setExtendedRangeBrightness 
+sc=Surface(name=ScreenDecorOverlay)/@0xbc8c3d8,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:55.452 I/SurfaceControl( 4246):  setExtendedRangeBrightness 
+sc=Surface(name=ScreenDecorOverlayBottom)/@0x80659ba,currentBufferRatio=1.0,desiredRatio=1.0
+12-07 12:48:55.478 D/SurfaceAnimationRunner( 2852): onAnimationEnd:Surface(name=Surface(name=WindowToken{a83f5c5 
+type=2314 android.os.BinderProxy@680743c})/@0x9d68f47 - animation-leash of token_transform)/@0xa1d74c4
+12-07 12:48:55.572 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:55.718 D/OplusTransitionController( 2852):    ChangeInfo{77fb000 container=Task{e0cceee #1967 
+type=standard A=10511:com.wavechord.app.debug} flags=0x0}
+12-07 12:48:55.719 D/FlexibleTaskTransitionController( 2852):    ChangeInfo{77fb000 container=Task{e0cceee #1967 
+type=standard A=10511:com.wavechord.app.debug} flags=0x0}
+12-07 12:48:55.721 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:55.872 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:55.909 E/FilePhenotypeFlags(17384): Config package 
+com.google.android.gms.clearcut_client#com.wavechord.app.debug cannot use FILE backing without declarative 
+registration. See go/phenotype-android-integration#phenotype for more information. This will lead to stale flags.
+12-07 12:48:55.911 E/FilePhenotypeFlags(17384): Config package 
+com.google.android.gms.clearcut_client#com.wavechord.app.debug cannot use FILE backing without declarative 
+registration. See go/phenotype-android-integration#phenotype for more information. This will lead to stale flags.
+12-07 12:48:55.952 E/FilePhenotypeFlags(17384): Config package 
+com.google.android.gms.clearcut_client#com.wavechord.app.debug cannot use FILE backing without declarative 
+registration. See go/phenotype-android-integration#phenotype for more information. This will lead to stale flags.
+12-07 12:48:55.952 E/FilePhenotypeFlags(17384): Config package 
+com.google.android.gms.clearcut_client#com.wavechord.app.debug cannot use FILE backing without declarative 
+registration. See go/phenotype-android-integration#phenotype for more information. This will lead to stale flags.
+12-07 12:48:56.174 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:56.473 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:56.628 D/HWUI    ( 4246): SkiaOpenGLPipeline::setSurface: this=0xb4000077c827e140, surface=NULL
+12-07 12:48:56.644 D/HWUI    ( 4246): SkiaOpenGLPipeline::setSurface: this=0xb40000789f92d740, surface=NULL
+12-07 12:48:56.648 D/HWUI    ( 4246): SkiaOpenGLPipeline::setSurface: this=0xb4000077c87a5ac0, surface=NULL
+12-07 12:48:56.773 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:56.860 I/UserAwareMgr( 2852): handleTopAppChanged: com.wavechord.app.debug, pid: 17384, uid: 10511
+12-07 12:48:57.072 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:57.373 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:57.673 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:57.974 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:58.274 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:58.389 D/HWUI    ( 7838): SkiaOpenGLPipeline::setSurface: this=0xb400007917c88900, surface=NULL
+12-07 12:48:58.396 I/WindowManager( 2852): Window{a6fdb1a u0 OplusOSEdgeFloatBar} state from HAS_DRAWN to NO_SURFACE; 
+reason: destroySurface
+12-07 12:48:58.400 D/WindowManager( 2852): NFW_findFocusedWindowIfNeeded:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity} mCurrentFocus:Window{8560be0 u0 
+com.wavechord.app.debug/com.wavechord.app.MainActivity}
+12-07 12:48:58.575 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:58.876 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:59.184 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:59.476 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:48:59.778 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:49:00.072 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:49:00.373 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:49:00.673 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:49:00.972 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:49:01.273 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:49:01.572 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:49:01.873 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+12-07 12:49:02.166 D/HWUI    ( 4246): EglManager::destroy: mEglDisplay=0xb40000795669cd40, 
+mEglContext=0xb4000077c8586480, mCurrentSurface=0x0
+12-07 12:49:02.173 I/WaveChordPlayer(17384): {"event":"iframe_tick","videoId":"TG-wJ5AmEQY","androidSdk":36,"androidRel
+ease":"16","state":1,"code":null,"tag":null,"apiReady":null,"playerWidth":null,"playerHeight":null,"iframeCount":null,"
+iframeWidth":null,"iframeHeight":null,"visibility":null,"iframeVisibility":null,"documentVisible":null,"positionSeconds
+":null}
+
+

@@ -40,5 +40,6 @@ include(
     ":core:library",
     ":player:youtube",
     ":player:media3",
+    ":player:video",
     ":app",
 )

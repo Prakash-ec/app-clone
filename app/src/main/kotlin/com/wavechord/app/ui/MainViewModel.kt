@@ -3,10 +3,12 @@ package com.wavechord.app.ui
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.content.ContentResolver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.wavechord.app.AppContainer
+import com.wavechord.app.BuildConfig
 import com.wavechord.app.data.ConnectionDiagnosticsSnapshot
 import com.wavechord.app.data.DiscoverySnapshot
 import com.wavechord.app.data.FeedCategory
@@ -27,10 +29,14 @@ import com.wavechord.core.model.ParsedYouTubeTarget
 import com.wavechord.core.model.PlaylistModel
 import com.wavechord.core.model.ProviderId
 import com.wavechord.core.model.VideoDetailModel
+import com.wavechord.core.model.VideoVariant
+import com.wavechord.core.model.WaveChordVideo
+import com.wavechord.core.database.OfflineVideoEntity
 import com.wavechord.core.model.YouTubeFeedSource
 import com.wavechord.core.model.YouTubeUrlParser
 import com.wavechord.player.media3.MusicPlaybackUiState
 import com.wavechord.player.youtube.YouTubePlayerState
+import com.wavechord.player.video.VideoDownloadEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -40,6 +46,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -65,6 +73,121 @@ class MainViewModel(
     val sessionStore = container.sessionStore
     val youTubePlayerController = container.youTubePlayerController
     val playbackController = container.playbackController
+    val videoDownloadRepository = container.videoDownloadRepository
+    val activeLocalUserId: String? get() = sessionStore.activeSession()?.sessionId
+    private val _waveChordVideo = MutableStateFlow<WaveChordVideo?>(null)
+    val waveChordVideo: StateFlow<WaveChordVideo?> = _waveChordVideo.asStateFlow()
+    private val _waveChordStreamUrl = MutableStateFlow<String?>(null)
+    val waveChordStreamUrl: StateFlow<String?> = _waveChordStreamUrl.asStateFlow()
+    private val _waveChordStreamToken = MutableStateFlow<String?>(null)
+    val waveChordStreamToken: StateFlow<String?> = _waveChordStreamToken.asStateFlow()
+    private val _isWaveChordMediaLoading = MutableStateFlow(false)
+    val isWaveChordMediaLoading: StateFlow<Boolean> = _isWaveChordMediaLoading.asStateFlow()
+
+    fun loadWaveChordVideo(mediaId: String) {
+        val token = sessionStore.activeSession()?.idToken
+        if (token.isNullOrBlank()) {
+            _statusMessage.value = "Sign in with Google to open WaveChord media."
+            return
+        }
+        viewModelScope.launch {
+            _isWaveChordMediaLoading.value = true
+            _waveChordVideo.value = withContext(Dispatchers.IO) {
+                container.mediaClient.loadVideo(mediaId.trim(), token).getOrElse {
+                    _statusMessage.value = it.message ?: "Could not load WaveChord video."
+                    null
+                }
+            }
+            _isWaveChordMediaLoading.value = false
+        }
+    }
+
+    fun uploadWaveChordVideo(
+        contentResolver: ContentResolver,
+        uri: Uri,
+        title: String,
+        mimeType: String,
+        sizeBytes: Long,
+        rightsAttested: Boolean,
+    ) {
+        val token = sessionStore.activeSession()?.idToken
+        if (token.isNullOrBlank()) {
+            _statusMessage.value = "Sign in with Google before uploading a WaveChord video."
+            return
+        }
+        viewModelScope.launch {
+            _isWaveChordMediaLoading.value = true
+            val result = withContext(Dispatchers.IO) {
+                container.mediaClient.uploadOwnedVideo(
+                    contentResolver, uri, title, "", mimeType, sizeBytes, token, rightsAttested,
+                )
+            }
+            _isWaveChordMediaLoading.value = false
+            result.onSuccess { mediaId ->
+                _statusMessage.value = "Upload accepted for processing: $mediaId"
+                loadWaveChordVideo(mediaId)
+            }.onFailure { _statusMessage.value = it.message ?: "Video upload failed." }
+        }
+    }
+
+    fun downloadWaveChordVideoVariant(variant: VideoVariant) {
+        val video = _waveChordVideo.value ?: return
+        val session = sessionStore.activeSession()
+        val userId = session?.sessionId
+        val token = session?.idToken
+        if (userId.isNullOrBlank() || token.isNullOrBlank()) {
+            _statusMessage.value = "Sign in with Google to download authorized WaveChord media."
+            return
+        }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                container.mediaClient.downloadLink(video.mediaId, variant.id, token).mapCatching { url ->
+                    container.videoDownloadRepository.enqueue(
+                        userId = userId,
+                        mediaId = video.mediaId,
+                        title = video.title,
+                        thumbnailUrl = video.thumbnailUrl,
+                        durationMs = video.durationMs,
+                        authorization = video.authorization,
+                        authorizationVerified = video.authorizationVerified,
+                        evidence = video.authorizationEvidence,
+                        variants = video.variants,
+                        variant = variant,
+                        resolvedUrl = url,
+                        wifiOnly = settings.value.wifiOnlyDownloads,
+                    ).getOrThrow()
+                }
+            }
+            result.onSuccess { _statusMessage.value = "Video download queued." }
+                .onFailure { _statusMessage.value = it.message ?: "Video download could not be queued." }
+        }
+    }
+
+    fun streamWaveChordVideoVariant(variant: VideoVariant) {
+        val video = _waveChordVideo.value ?: return
+        val token = sessionStore.activeSession()?.idToken
+        if (token.isNullOrBlank()) {
+            _statusMessage.value = "Sign in with Google to stream WaveChord media."
+            return
+        }
+        viewModelScope.launch {
+            _isWaveChordMediaLoading.value = true
+            val url = withContext(Dispatchers.IO) {
+                container.mediaClient.streamLink(video.mediaId, variant.id, token).getOrNull()
+            }
+            _isWaveChordMediaLoading.value = false
+            if (url == null) _statusMessage.value = "The selected video quality is not available for streaming."
+            else {
+                _waveChordStreamToken.value = token
+                _waveChordStreamUrl.value = url
+            }
+        }
+    }
+
+    fun closeWaveChordStream() {
+        _waveChordStreamUrl.value = null
+        _waveChordStreamToken.value = null
+    }
 
     val meteredConnection: StateFlow<Boolean?> = container.networkMonitor.meteredConnection
     val settings: StateFlow<AppSettingsState> = repo.settingsFlow
@@ -86,6 +209,47 @@ class MainViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val downloads: StateFlow<List<OfflineDownloadItem>> = repo.downloadsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val offlineVideos: StateFlow<List<OfflineVideoEntity>> = sessionStore.state
+        .flatMapLatest { vault ->
+            val userId = vault.sessions.firstOrNull { it.sessionId == vault.activeSessionId }?.sessionId
+            if (userId == null) flowOf(emptyList()) else container.videoDownloadRepository.observe(userId)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun pauseVideoDownload(id: String) {
+        val userId = sessionStore.activeSession()?.sessionId ?: return
+        viewModelScope.launch { container.videoDownloadRepository.pause(userId, id) }
+    }
+    fun resumeVideoDownload(id: String) {
+        val userId = sessionStore.activeSession()?.sessionId ?: return
+        viewModelScope.launch { container.videoDownloadRepository.resume(userId, id) }
+    }
+    fun retryVideoDownload(id: String) {
+        val session = sessionStore.activeSession()
+        val userId = session?.sessionId
+        val token = session?.idToken
+        if (userId.isNullOrBlank() || token.isNullOrBlank()) return
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val row = container.videoDownloadRepository.getByDownloadRequestId(userId, id)
+                        ?: error("This download is not available in the active account.")
+                    val refreshedUrl = container.mediaClient.downloadLink(row.mediaId, row.selectedVariantId, token).getOrThrow()
+                    container.videoDownloadRepository.retry(userId, id, refreshedUrl).getOrThrow()
+                }
+            }
+            result.onSuccess { _statusMessage.value = "A fresh download attempt was queued." }
+                .onFailure { _statusMessage.value = it.message ?: "Video download retry failed." }
+        }
+    }
+    fun cancelVideoDownload(id: String) {
+        val userId = sessionStore.activeSession()?.sessionId ?: return
+        viewModelScope.launch { container.videoDownloadRepository.cancel(userId, id) }
+    }
+    fun deleteOfflineVideo(mediaId: String, variantId: String) {
+        val userId = sessionStore.activeSession()?.sessionId ?: return
+        viewModelScope.launch { container.videoDownloadRepository.delete(userId, mediaId, variantId) }
+    }
 
     val musicPlayerState: StateFlow<MusicPlaybackUiState> = playbackController.state
     val youTubePlayerState: StateFlow<YouTubePlayerState> = youTubePlayerController.state
@@ -174,12 +338,19 @@ class MainViewModel(
                 sessionStore.ensureLoadedFromDisk()
                 sessionStore.recoverPendingTransitionOnStartup()
             }
+            VideoDownloadEngine.configureAuthorization(BuildConfig.BACKEND_BASE_URL, sessionStore.activeSession()?.idToken)
             repo.seedDefaultFeedsIfEmpty()
             refreshDiscovery(force = true)
             loadShorts(forceRefresh = true)
             runConnectionTest(silent = true)
             if (container.localMediaScanner.hasAudioPermission()) {
                 repo.scanLocalMusic()
+            }
+        }
+        viewModelScope.launch {
+            authVault.collect { vault ->
+                val token = vault.sessions.firstOrNull { it.sessionId == vault.activeSessionId }?.idToken
+                VideoDownloadEngine.configureAuthorization(BuildConfig.BACKEND_BASE_URL, token)
             }
         }
         // Automatically load lyrics when active Media3 track changes

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAppServer } from './server.mjs';
+import { createMediaService } from './media/media-service.mjs';
 import { createDiscoveryService } from './discovery.mjs';
 
 async function withServer(options, fn) {
@@ -14,6 +15,10 @@ async function withServer(options, fn) {
     await new Promise((resolve) => server.close(resolve));
   }
 }
+
+const verifyGoogleIdToken = async () => ({
+  getPayload: () => ({ sub: 'account-1', aud: 'server-id.apps.googleusercontent.com', iss: 'https://accounts.google.com' }),
+});
 
 test('health and capabilities report honest compliance state', async () => {
   await withServer({ env: {} }, async (baseUrl) => {
@@ -67,6 +72,11 @@ test('home feed returns configuration errors instead of successful empty section
     const payload = await response.json();
     assert.equal(payload.sections.length, 0);
     assert.match(payload.error, /YOUTUBE_DATA_API_KEY/);
+
+    const retryResponse = await fetch(`${baseUrl}/api/feed/home?feedType=latest`);
+    assert.equal(retryResponse.status, 501);
+    const retryPayload = await retryResponse.json();
+    assert.match(retryPayload.error, /YOUTUBE_DATA_API_KEY/);
   });
 });
 
@@ -82,7 +92,113 @@ test('discovery diagnostics require the admin token and never include the YouTub
     assert.doesNotMatch(text, /youtube-secret|admin-secret/);
   });
 });
-test('youtube auth status validates bearer token via Google tokeninfo and handles anonymous requests', async () => {
+
+test('WaveChord upload authorization is derived server-side and requires an authenticated rights attestation', async () => {
+  const dbCalls = [];
+  const pool = { query: async (sql, params = []) => { dbCalls.push({ sql, params }); return { rows: [], rowCount: 1 }; } };
+  const storage = {
+    mode: 's3',
+    createUploadUrl: async (_id, _key) => ({ uploadUrl: 'https://storage.example/signed-upload', uploadMethod: 'PUT' }),
+  };
+  const env = { NODE_ENV: 'production', DATABASE_URL: 'postgres://test', GOOGLE_SERVER_CLIENT_ID: 'server-id.apps.googleusercontent.com', GOOGLE_OAUTH_ANDROID_CLIENT_ID: 'android-id' };
+  const mediaService = createMediaService({ env, pool, storage, verifyGoogleIdToken });
+
+  await withServer({ env, mediaService }, async (baseUrl) => {
+    const denied = await fetch(`${baseUrl}/api/media/uploads`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer valid-user-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Clip', mimeType: 'video/mp4', sizeBytes: 20, rightsAttestation: false }),
+    });
+    assert.equal(denied.status, 403);
+
+    const accepted = await fetch(`${baseUrl}/api/media/uploads`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer valid-user-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'My upload', mimeType: 'video/mp4', sizeBytes: 20, rightsAttestation: true,
+        authorization: 'YOUTUBE_EMBEDDED', downloadAllowed: false,
+      }),
+    });
+    assert.equal(accepted.status, 201);
+    const payload = await accepted.json();
+    assert.equal(payload.authorization, 'OWNED');
+    assert.equal(payload.uploadUrl, 'https://storage.example/signed-upload');
+    const insert = dbCalls.find(({ sql }) => sql.includes('INSERT INTO wavechord_media'));
+    assert.ok(insert);
+    assert.equal(insert.params[1], 'account-1');
+    assert.match(insert.sql, /'OWNED', FALSE/);
+  });
+});
+
+test('WaveChord stream-only media cannot receive an offline download URL', async () => {
+  let signedUrlCalls = 0;
+  const row = {
+    media_id: '4ac58821-3236-44b3-a5cf-cfc756e13abb', owner_user_id: 'account-1', title: 'Licensed stream',
+    description: '', duration_ms: 10, authorization_state: 'STREAM_ONLY', authorization_verified: true,
+    processing_status: 'READY', variants: [
+      { id: '720p', mimeType: 'video/mp4', objectKey: 'media/720.mp4' },
+      { id: 'hls-master', mimeType: 'application/vnd.apple.mpegurl', streamType: 'HLS', objectKey: 'media/master.m3u8' },
+    ],
+  };
+  const pool = { query: async (sql) => sql.includes('SELECT * FROM wavechord_media')
+    ? { rows: [row], rowCount: 1 }
+    : { rows: [], rowCount: 0 } };
+  const storage = {
+    mode: 's3',
+    createDownloadUrl: async () => { signedUrlCalls += 1; return { downloadUrl: 'https://storage.example/signed' }; },
+  };
+  const env = { NODE_ENV: 'production', DATABASE_URL: 'postgres://test', GOOGLE_SERVER_CLIENT_ID: 'server-id.apps.googleusercontent.com' };
+  const mediaService = createMediaService({ env, pool, storage, verifyGoogleIdToken });
+
+  await withServer({ env, mediaService }, async (baseUrl) => {
+    const result = await fetch(`${baseUrl}/api/media/${row.media_id}/download-link`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer valid-user-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ variantId: '720p' }),
+    });
+    assert.equal(result.status, 403);
+    assert.equal(signedUrlCalls, 0);
+  });
+});
+
+test('WaveChord stream links permit online playback without granting offline download rights', async () => {
+  const urlRequests = [];
+  const row = {
+    media_id: '4ac58821-3236-44b3-a5cf-cfc756e13abb', owner_user_id: 'account-1', title: 'Licensed stream',
+    description: '', duration_ms: 10, authorization_state: 'STREAM_ONLY', authorization_verified: true,
+    processing_status: 'READY', variants: [
+      { id: '720p', mimeType: 'video/mp4', objectKey: 'media/720.mp4' },
+      { id: 'hls-master', mimeType: 'application/vnd.apple.mpegurl', streamType: 'HLS', objectKey: 'media/master.m3u8' },
+    ],
+  };
+  const pool = { query: async (sql) => sql.includes('SELECT * FROM wavechord_media')
+    ? { rows: [row], rowCount: 1 }
+    : { rows: [], rowCount: 1 } };
+  const storage = {
+    mode: 's3',
+    createDownloadUrl: async (key, expiresIn) => { urlRequests.push({ key, expiresIn }); return { downloadUrl: 'https://storage.example/temporary' }; },
+  };
+  const env = { NODE_ENV: 'production', DATABASE_URL: 'postgres://test', GOOGLE_SERVER_CLIENT_ID: 'server-id.apps.googleusercontent.com' };
+  const mediaService = createMediaService({ env, pool, storage, verifyGoogleIdToken });
+
+  await withServer({ env, mediaService }, async (baseUrl) => {
+    const stream = await fetch(`${baseUrl}/api/media/${row.media_id}/stream-link`, {
+      method: 'POST', headers: { Authorization: 'Bearer valid-user-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ variantId: '720p' }),
+    });
+    assert.equal(stream.status, 200);
+    assert.equal((await stream.json()).streamUrl, 'https://storage.example/temporary');
+    const hls = await fetch(`${baseUrl}/api/media/${row.media_id}/stream-link`, {
+      method: 'POST', headers: { Authorization: 'Bearer valid-user-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ variantId: 'hls-master' }),
+    });
+    assert.equal(hls.status, 200);
+    assert.equal((await hls.json()).streamUrl, `${baseUrl}/api/media/${row.media_id}/stream/hls/master.m3u8`);
+    assert.deepEqual(urlRequests, [{ key: 'media/720.mp4', expiresIn: 24 * 60 * 60 }]);
+  });
+});
+
+test('YouTube auth status validates OAuth access tokens via Google tokeninfo and handles anonymous requests', async () => {
   const fakeFetch = async (url) => {
     if (String(url).includes('tokeninfo')) {
       return new Response(

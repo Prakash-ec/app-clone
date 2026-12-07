@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <style>
-    html, body, #player, iframe {
+    html, body, #player-container, #player, iframe {
       margin: 0;
       padding: 0;
       display: block;
@@ -18,12 +18,13 @@
   </style>
 </head>
 <body>
-  <div id="player"></div>
+  <div id="player-container"><div id="player"></div></div>
   <script>
     var player = null;
     var isIframeApiReady = false;
     var loadedInConstructorId = null;
     var pollTimer = null;
+    var resizeObserver = null;
 
     function sanitizeVideoId(raw) {
       if (!raw) return null;
@@ -46,10 +47,13 @@
 
     function emitDiagnostics(tag) {
       try {
-        var el = document.getElementById('player');
+        var el = document.getElementById('player-container');
         var rect = el ? el.getBoundingClientRect() : null;
         var cs = el ? window.getComputedStyle(el) : null;
         var iframes = document.querySelectorAll('iframe');
+        var iframe = player && player.getIframe ? player.getIframe() : iframes[0];
+        var iframeRect = iframe ? iframe.getBoundingClientRect() : null;
+        var iframeStyle = iframe ? window.getComputedStyle(iframe) : null;
         var payload = {
           tag: tag || 'diag',
           winW: window.innerWidth,
@@ -65,6 +69,13 @@
           opacity: cs ? cs.opacity : '',
           zIndex: cs ? cs.zIndex : '',
           iframeCount: iframes ? iframes.length : 0,
+          iframeW: iframeRect ? Math.round(iframeRect.width) : 0,
+          iframeH: iframeRect ? Math.round(iframeRect.height) : 0,
+          iframeDisplay: iframeStyle ? iframeStyle.display : '',
+          iframeVisibility: iframeStyle ? iframeStyle.visibility : '',
+          iframeOpacity: iframeStyle ? iframeStyle.opacity : '',
+          documentVisible: document.visibilityState === 'visible',
+          apiReady: isIframeApiReady,
           videoId: pendingVideoId || loadedInConstructorId || '',
           playerState: (player && player.getPlayerState) ? player.getPlayerState() : -99,
           posSec: (player && player.getCurrentTime) ? Number((player.getCurrentTime() || 0).toFixed(2)) : 0
@@ -76,14 +87,29 @@
       } catch (e) {}
     }
 
+    function syncPlayerSize() {
+      var el = document.getElementById('player-container');
+      if (!player || !el || !player.setSize) return;
+      var rect = el.getBoundingClientRect();
+      var width = Math.round(rect.width);
+      var height = Math.round(rect.height);
+      if (width > 0 && height > 0) {
+        player.setSize(width, height);
+        emitDiagnostics('size_synced');
+      }
+    }
+
     function createPlayerIfNeeded() {
       if (!isIframeApiReady || !pendingVideoId || player || typeof YT === 'undefined' || !YT.Player) {
         return;
       }
       loadedInConstructorId = pendingVideoId;
+      var playerRect = document.getElementById('player-container').getBoundingClientRect();
+      var playerWidth = Math.max(1, Math.round(playerRect.width));
+      var playerHeight = Math.max(1, Math.round(playerRect.height));
       player = new YT.Player('player', {
-        width: '100%',
-        height: '100%',
+        width: playerWidth,
+        height: playerHeight,
         videoId: pendingVideoId,
         playerVars: {
           autoplay: 1,
@@ -99,6 +125,7 @@
         },
         events: {
           onReady: function () {
+            syncPlayerSize();
             emitDiagnostics('ready');
             notifyBridge('ready', { videoId: loadedInConstructorId || pendingVideoId || '' });
             if (pendingVideoId && pendingVideoId !== loadedInConstructorId) {
@@ -128,6 +155,12 @@
           }
         }
       });
+      if (window.ResizeObserver) {
+        resizeObserver = new ResizeObserver(function () { syncPlayerSize(); });
+        resizeObserver.observe(document.getElementById('player-container'));
+      } else {
+        window.addEventListener('resize', syncPlayerSize);
+      }
       emitDiagnostics('iframe_created');
     }
 

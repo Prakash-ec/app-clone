@@ -23,6 +23,9 @@ interface FeedDao {
 
     @Query("DELETE FROM subscribed_feeds WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM subscribed_feeds WHERE isAccountSubscription = 1")
+    suspend fun deleteAccountSubscriptions()
 }
 
 @Dao
@@ -146,6 +149,28 @@ interface DownloadDao {
     @Query("DELETE FROM offline_downloads WHERE trackId = :trackId")
     suspend fun delete(trackId: String)
 }
+
+@Dao
+interface OfflineVideoDao {
+    @Query("SELECT * FROM offline_videos ORDER BY updatedAtMs DESC")
+    suspend fun getAll(): List<OfflineVideoEntity>
+
+    @Query("SELECT * FROM offline_videos WHERE ownerUserId = :userId ORDER BY updatedAtMs DESC")
+    fun observeForUser(userId: String): Flow<List<OfflineVideoEntity>>
+
+    @Query("SELECT * FROM offline_videos WHERE mediaId = :mediaId AND ownerUserId = :userId LIMIT 1")
+    suspend fun getForUser(mediaId: String, userId: String): OfflineVideoEntity?
+
+    @Query("SELECT * FROM offline_videos WHERE downloadRequestId = :requestId")
+    suspend fun getByDownloadRequestId(requestId: String): List<OfflineVideoEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: OfflineVideoEntity)
+
+    @Query("DELETE FROM offline_videos WHERE mediaId = :mediaId AND ownerUserId = :userId")
+    suspend fun deleteForUser(mediaId: String, userId: String)
+}
+
 
 @Dao
 interface LyricsCacheDao {

@@ -3,6 +3,7 @@ import { URL } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
+import { createMediaService } from './media/media-service.mjs';
 import { createDiscoveryService } from './discovery.mjs';
 
 const VIDEO_ID_REGEX = /^[A-Za-z0-9_-]{11}$/;
@@ -137,12 +138,14 @@ async function parseJsonSafe(resp) {
 export function createAppServer({
   fetchImpl = globalThis.fetch,
   env = process.env,
+  mediaService: injectedMediaService = null,
   discoveryService: injectedDiscoveryService = null,
 } = {}) {
   const ttlMs = (Number(env.CACHE_TTL_SECONDS) || 600) * 1000;
   const upstreamTimeoutMs = Math.max(Number(env.UPSTREAM_TIMEOUT_MS) || 8500, 1000);
   const cache = new TtlCache(ttlMs);
   const defaultRegion = env.YOUTUBE_REGION_CODE?.trim() || 'US';
+  const mediaService = injectedMediaService || createMediaService({ env });
 
   const sendJson = (res, status, data, extraHeaders = {}) => {
     const body = JSON.stringify(data);
@@ -218,15 +221,10 @@ export function createAppServer({
       if (req.method === 'OPTIONS') {
         res.writeHead(204, {
           'Access-Control-Allow-Origin': env.ALLOWED_ORIGINS || '*',
-          'Access-Control-Allow-Methods': 'GET, OPTIONS',
+          'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
           'Access-Control-Allow-Headers': 'Content-Type, Authorization',
         });
         res.end();
-        return;
-      }
-
-      if (req.method !== 'GET') {
-        sendJson(res, 405, { error: 'Method not allowed' });
         return;
       }
 
@@ -237,11 +235,22 @@ export function createAppServer({
       }
       const serverApiKey = env.YOUTUBE_DATA_API_KEY?.trim() || null;
 
+      if (p.startsWith('/api/media/')) {
+        const handled = await mediaService.handle(req, res, reqUrl, { sendJson, fetchWithTimeout });
+        if (handled) return;
+      }
+
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return;
+      }
+
       if (p === '/' || p === '/health') {
         sendJson(res, 200, {
           service: 'wavechord-backend',
           status: 'ok',
           youtubeSearchConfigured: Boolean(serverApiKey),
+          mediaStorageConfigured: mediaService.isConfigured(),
           regionCode: defaultRegion,
           cacheEntries: cache.size,
           uptimeSeconds: Math.floor(process.uptime()),
@@ -304,6 +313,11 @@ export function createAppServer({
             '/api/lyrics/search',
           ],
           optionalApiKeyEndpoints: ['/api/youtube/search', '/api/youtube/trending', '/api/feed/home'],
+          discovery: {
+            scheduled: true,
+            sharedCache: true,
+            personalization: 'computed locally in the Android app',
+          },
           youtubeSearchConfigured: Boolean(serverApiKey),
           policy: {
             adStripping: false,
@@ -786,7 +800,7 @@ export function createAppServer({
         sendJson(res, 504, { error: 'Upstream request timed out.' });
         return;
       }
-      sendJson(res, 500, { error: err?.message || 'Internal server error' });
+      sendJson(res, Number.isInteger(err?.statusCode) ? err.statusCode : 500, { error: err?.message || 'Internal server error' });
     }
   });
 }

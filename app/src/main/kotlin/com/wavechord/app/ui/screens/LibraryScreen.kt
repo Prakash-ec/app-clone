@@ -26,7 +26,11 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RssFeed
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -39,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,12 +58,16 @@ import com.wavechord.core.model.MediaTrack
 import com.wavechord.core.model.OfflineDownloadItem
 import com.wavechord.core.model.YouTubeFeedSource
 import com.wavechord.core.model.YouTubeFeedType
+import com.wavechord.core.database.OfflineVideoEntity
+import com.wavechord.core.model.WaveChordVideo
+import com.wavechord.core.model.VideoVariant
 
 private enum class LibraryTab(val label: String) {
     LOCAL("Local Songs"),
     ALBUMS("Albums"),
     ARTISTS("Artists"),
     DOWNLOADS("Offline"),
+    VIDEOS("Videos"),
     FAVORITES("Favorites"),
     HISTORY("History"),
     CHANNELS("RSS Channels"),
@@ -69,6 +78,9 @@ fun LibraryScreen(
     hasAudioPermission: Boolean,
     localTracks: List<MediaTrack>,
     downloads: List<OfflineDownloadItem>,
+    offlineVideos: List<OfflineVideoEntity>,
+    waveChordVideo: WaveChordVideo?,
+    isWaveChordMediaLoading: Boolean,
     favorites: List<MediaTrack>,
     history: List<MediaTrack>,
     subscribedFeeds: List<YouTubeFeedSource>,
@@ -84,9 +96,21 @@ fun LibraryScreen(
     onAddToPlaylist: (MediaTrack) -> Unit,
     onEnqueueNext: (MediaTrack) -> Unit,
     onDeleteDownload: (String) -> Unit,
+    onPlayOfflineVideo: (String, String) -> Unit,
+    onPauseVideoDownload: (String) -> Unit,
+    onResumeVideoDownload: (String) -> Unit,
+    onRetryVideoDownload: (String) -> Unit,
+    onCancelVideoDownload: (String) -> Unit,
+    onDeleteOfflineVideo: (String, String) -> Unit,
+    onLoadWaveChordVideo: (String) -> Unit,
+    onPickWaveChordVideoUpload: () -> Unit,
+    onDownloadWaveChordVariant: (VideoVariant) -> Unit,
+    onStreamWaveChordVariant: (VideoVariant) -> Unit,
     contentPadding: PaddingValues,
 ) {
     var selectedTab by remember { mutableStateOf(LibraryTab.LOCAL) }
+    var mediaIdInput by rememberSaveable { mutableStateOf("") }
+    var hasRightsAttestation by rememberSaveable { mutableStateOf(false) }
 
     val localAlbums = remember(localTracks) {
         localTracks.groupBy { it.album ?: "Singles & Loose Files" }
@@ -281,6 +305,111 @@ fun LibraryScreen(
                                         progress = { (item.bytesDownloaded.toFloat() / item.totalBytes.toFloat()).coerceIn(0f, 1f) },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            LibraryTab.VIDEOS -> {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("WaveChord video library", style = MaterialTheme.typography.titleLarge)
+                        Text("Upload media you own or may distribute. Available download qualities come from the processed source.", color = WaveChordPalette.InkMuted)
+                        val storedBytes = offlineVideos.filter { it.status == "COMPLETED" }.sumOf { it.bytesDownloaded }
+                        Text("Offline video files: ${storedBytes / (1024 * 1024)} MB · app-specific internal storage", color = WaveChordPalette.InkMuted)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = hasRightsAttestation, onCheckedChange = { hasRightsAttestation = it })
+                            Text("I own this video or have permission to distribute it.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        FilledTonalButton(onClick = onPickWaveChordVideoUpload, enabled = hasRightsAttestation && !isWaveChordMediaLoading) {
+                            Text("Choose a video to upload")
+                        }
+                        androidx.compose.material3.OutlinedTextField(
+                            value = mediaIdInput,
+                            onValueChange = { mediaIdInput = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("WaveChord media ID") },
+                            singleLine = true,
+                        )
+                        Button(onClick = { onLoadWaveChordVideo(mediaIdInput) }, enabled = mediaIdInput.isNotBlank() && !isWaveChordMediaLoading) {
+                            Text(if (isWaveChordMediaLoading) "Loading…" else "Open video")
+                        }
+                    }
+                }
+                waveChordVideo?.let { media ->
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(media.title, style = MaterialTheme.typography.titleMedium)
+                            Text("${media.authorization.name} · ${if (media.authorizationVerified) "verified by WaveChord" else "awaiting processing / authorization"}", color = WaveChordPalette.InkMuted)
+                            val labels = media.variants.filter { it.width > 0 && it.height > 0 }.map { it.qualityLabel }.distinct()
+                            if (labels.isNotEmpty()) Text("Available: ${labels.joinToString()}", color = WaveChordPalette.InkMuted)
+                            media.variants.filter { it.height > 0 && it.width > 0 }.forEach { variant ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilledTonalButton(
+                                        onClick = { onStreamWaveChordVariant(variant) },
+                                        enabled = media.authorizationVerified && (variant.mimeType.startsWith("video/") || variant.streamType == com.wavechord.core.model.VideoStreamType.HLS),
+                                    ) { Text("Stream ${variant.qualityLabel}") }
+                                    Button(
+                                        onClick = { onDownloadWaveChordVariant(variant) },
+                                        enabled = media.authorizationVerified && media.authorization.canDownload(true) &&
+                                            (variant.mimeType.startsWith("video/") || variant.streamType == com.wavechord.core.model.VideoStreamType.HLS),
+                                    ) { Text("Download") }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (offlineVideos.isEmpty()) {
+                    item { Text("No WaveChord video downloads yet.", color = WaveChordPalette.InkMuted) }
+                } else {
+                    items(offlineVideos, key = { "${it.mediaId}:${it.ownerUserId}" }) { item ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)),
+                            color = WaveChordPalette.SlateElevated,
+                            border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                val total = item.totalBytes.takeIf { it > 0L }
+                                val progress = if (total != null) (item.bytesDownloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
+                                Text(
+                                    "${item.selectedVariantId} · ${item.status.lowercase()} · ${item.bytesDownloaded / (1024 * 1024)} MB" +
+                                        (total?.let { " / ${it / (1024 * 1024)} MB" } ?: "") +
+                                        (if (item.downloadSpeedBytesPerSec > 0) " · ${item.downloadSpeedBytesPerSec / 1024} KB/s" else "") +
+                                        (item.estimatedRemainingMs?.let { " · ${it / 60_000} min left" } ?: ""),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = WaveChordPalette.InkMuted,
+                                )
+                                if (item.status == "DOWNLOADING" || item.status == "QUEUED") {
+                                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                                }
+                                item.errorMessage?.takeIf(String::isNotBlank)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    when (item.status) {
+                                        "DOWNLOADING" -> IconButton(onClick = { onPauseVideoDownload(item.downloadRequestId) }) {
+                                            Icon(Icons.Rounded.Pause, contentDescription = "Pause")
+                                        }
+                                        "QUEUED" -> IconButton(onClick = { onCancelVideoDownload(item.downloadRequestId) }) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Cancel")
+                                        }
+                                        "PAUSED" -> IconButton(onClick = { onResumeVideoDownload(item.downloadRequestId) }) {
+                                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Resume")
+                                        }
+                                        "FAILED" -> IconButton(onClick = { onRetryVideoDownload(item.downloadRequestId) }) {
+                                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Retry")
+                                        }
+                                    }
+                                    if (item.status == "COMPLETED") {
+                                        FilledTonalButton(onClick = { onPlayOfflineVideo(item.mediaId, item.selectedVariantId) }) {
+                                            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                                            Text("Play offline")
+                                        }
+                                    }
+                                    IconButton(onClick = { onDeleteOfflineVideo(item.mediaId, item.selectedVariantId) }) {
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete video")
+                                    }
                                 }
                             }
                         }

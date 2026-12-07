@@ -160,8 +160,11 @@ class WaveChordRepository(
     }
 
     val subscribedFeedsFlow: Flow<List<YouTubeFeedSource>> =
-        database.feedDao().observeAll().map { rows ->
-            rows.map {
+        combine(database.feedDao().observeAll(), sessionStore.state) { rows, vault ->
+            val visibleRows = rows.filter { row ->
+                !row.isAccountSubscription || row.accountSessionId == vault.activeSessionId
+            }
+            visibleRows.map {
                 YouTubeFeedSource(
                     id = it.id,
                     title = it.title,
@@ -169,6 +172,7 @@ class WaveChordRepository(
                     youtubeId = it.youtubeId,
                     authorName = it.authorName,
                     isPinnedDefault = it.isPinnedDefault,
+                    isAccountSubscription = it.isAccountSubscription,
                 )
             }
         }
@@ -387,9 +391,11 @@ class WaveChordRepository(
         }.getOrDefault(emptyList())
 
         val subs = subsDeferred.await()
-        if (subs.isNotEmpty()) {
-            database.feedDao().insertAllIgnore(
-                subs.map { f ->
+        if (!oauthToken.isNullOrBlank()) {
+            database.feedDao().deleteAccountSubscriptions()
+            val accountSessionId = sessionStore.current().activeSessionId
+            subs.forEach { f ->
+                database.feedDao().upsert(
                     SubscribedFeedEntity(
                         id = f.id,
                         title = f.title,
@@ -397,9 +403,11 @@ class WaveChordRepository(
                         youtubeId = f.youtubeId,
                         authorName = f.authorName,
                         isPinnedDefault = false,
-                    )
-                },
-            )
+                        isAccountSubscription = true,
+                        accountSessionId = accountSessionId,
+                    ),
+                )
+            }
         }
 
         val keywords = buildList {
@@ -438,11 +446,12 @@ class WaveChordRepository(
                 youtubeId = it.youtubeId,
                 authorName = it.authorName,
                 isPinnedDefault = it.isPinnedDefault,
+                isAccountSubscription = it.isAccountSubscription,
             )
         }
         val curatedForCat = curatedFeedsForCategory(category)
         val initialFeeds = when (category) {
-            FeedCategory.ALL -> (existingDbFeeds.filterNot { it.isPinnedDefault } + existingDbFeeds + curatedForCat)
+            FeedCategory.ALL -> (existingDbFeeds.filterNot { it.isAccountSubscription } + curatedForCat)
                 .distinctBy { it.id }
                 .take(10)
             FeedCategory.OPEN_AUDIO -> emptyList()
@@ -491,7 +500,7 @@ class WaveChordRepository(
         val backendApiConfigured = if (oauth.isNullOrBlank()) isBackendYouTubeApiConfigured(forceCheck = forceRefresh) else true
         val personal = collectPersonalFeedSignals(oauth)
 
-        val refreshedDbFeeds = database.feedDao().getAll().map {
+        val refreshedDbFeeds = database.feedDao().getAll().filterNot { it.isAccountSubscription }.map {
             YouTubeFeedSource(
                 id = it.id,
                 title = it.title,
@@ -501,8 +510,8 @@ class WaveChordRepository(
                 isPinnedDefault = it.isPinnedDefault,
             )
         }
-        val personalChannelIds = personal.syncedFeeds.map { it.youtubeId }.toSet()
-        val userCustomFeeds = refreshedDbFeeds.filter { !it.isPinnedDefault || it.youtubeId in personalChannelIds }
+        val userCustomFeeds = (refreshedDbFeeds.filterNot { it.isPinnedDefault } + personal.syncedFeeds)
+            .distinctBy { it.id }
         val feeds = when (category) {
             FeedCategory.ALL -> {
                 if (userCustomFeeds.isNotEmpty()) {

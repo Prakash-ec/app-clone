@@ -1,6 +1,7 @@
 package com.wavechord.core.database
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -13,6 +14,8 @@ data class SubscribedFeedEntity(
     val youtubeId: String,
     val authorName: String? = null,
     val isPinnedDefault: Boolean = false,
+    val isAccountSubscription: Boolean = false,
+    val accountSessionId: String? = null,
     val addedAtMs: Long = System.currentTimeMillis(),
 )
 
@@ -99,6 +102,36 @@ data class OfflineDownloadEntity(
     val errorMessage: String? = null,
     val updatedAtMs: Long,
 )
+
+@Entity(
+    tableName = "offline_videos",
+    primaryKeys = ["mediaId", "ownerUserId"],
+    indices = [Index(value = ["ownerUserId", "status"]), Index(value = ["authorizationState"]), Index(value = ["downloadRequestId"])],
+)
+data class OfflineVideoEntity(
+    val mediaId: String,
+    val ownerUserId: String,
+    val title: String,
+    val thumbnailUrl: String? = null,
+    val selectedVariantId: String,
+    @ColumnInfo(defaultValue = "''") val downloadRequestId: String = "",
+    val variantsJson: String,
+    val localFilePath: String? = null,
+    val bytesDownloaded: Long = 0L,
+    val totalBytes: Long = 0L,
+    val downloadSpeedBytesPerSec: Long = 0L,
+    val estimatedRemainingMs: Long? = null,
+    val durationMs: Long = 0L,
+    val lastPlaybackPositionMs: Long = 0L,
+    val authorizationState: String,
+    val authorizationEvidence: String? = null,
+    val licenseReference: String? = null,
+    val status: String,
+    val errorMessage: String? = null,
+    val createdAtMs: Long,
+    val updatedAtMs: Long,
+)
+
 
 @Entity(tableName = "lyrics_cache")
 data class LyricsCacheEntity(

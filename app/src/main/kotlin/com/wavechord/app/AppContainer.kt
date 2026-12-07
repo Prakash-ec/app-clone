@@ -14,11 +14,14 @@ import com.wavechord.core.network.LrcLibProvider
 import com.wavechord.core.network.MusicBrainzProvider
 import com.wavechord.core.network.NetworkMonitor
 import com.wavechord.core.network.WaveChordBackendClient
+import com.wavechord.core.network.WaveChordMediaClient
 import com.wavechord.core.network.WaveChordHttp
 import com.wavechord.core.network.YouTubeDataApiProvider
 import com.wavechord.core.network.YouTubeOEmbedProvider
 import com.wavechord.core.network.YouTubeRssFeedProvider
 import com.wavechord.player.media3.PlaybackController
+import com.wavechord.player.video.VideoDownloadRepository
+import com.wavechord.player.video.VideoDownloadEngine
 import com.wavechord.player.youtube.YouTubePlayerController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +49,7 @@ class AppContainer(context: Context) {
     val youTubeOEmbedProvider = YouTubeOEmbedProvider(httpClient)
     val youTubeDataApiProvider = YouTubeDataApiProvider(httpClient)
     val backendClient = WaveChordBackendClient(httpClient, BuildConfig.BACKEND_BASE_URL)
+    val mediaClient = WaveChordMediaClient(httpClient, BuildConfig.BACKEND_BASE_URL)
     val audiusProvider = AudiusProvider(httpClient)
     val musicBrainzProvider = MusicBrainzProvider(httpClient)
     val iTunesProvider = ITunesCatalogProvider(httpClient)
@@ -57,6 +61,7 @@ class AppContainer(context: Context) {
 
     val youTubePlayerController = YouTubePlayerController()
     val playbackController = PlaybackController(appContext)
+    val videoDownloadRepository = VideoDownloadRepository(appContext, database.offlineVideoDao())
 
     val repository = WaveChordRepository(
         database = database,
@@ -80,6 +85,7 @@ class AppContainer(context: Context) {
             networkMonitor.start()
             sessionStore.ensureLoadedFromDisk()
             sessionStore.recoverPendingTransitionOnStartup()
+            VideoDownloadEngine.configureAuthorization(BuildConfig.BACKEND_BASE_URL, sessionStore.activeSession()?.idToken)
         }
     }
 }
