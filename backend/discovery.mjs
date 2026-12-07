@@ -79,6 +79,7 @@ export function createDiscoveryService({ env = process.env, fetchImpl = globalTh
   const lastForcedRefresh = new Map();
   const retryAfter = new Map();
   const retryDelay = new Map();
+  const retryErrors = new Map();
   const forceCooldownMs = Math.max(30, Number(env.DISCOVERY_FORCE_COOLDOWN_SECONDS) || 120) * 1000;
   const counters = { search: 0, videos: 0, failures: 0, cacheHits: 0, deduplicated: 0, upstreamLatencyMs: 0, rankingMs: 0 };
   let counterDay = dayKey(now());
@@ -203,9 +204,11 @@ export function createDiscoveryService({ env = process.env, fetchImpl = globalTh
     const run = work().then((value) => {
       retryAfter.delete(key);
       retryDelay.delete(key);
+      retryErrors.delete(key);
       return value;
     }).catch((error) => {
       counters.failures += 1;
+      retryErrors.set(key, error.message);
       const delay = Math.min(15 * 60_000, retryDelay.get(key) || 5_000);
       retryDelay.set(key, Math.min(15 * 60_000, delay * 2));
       retryAfter.set(key, now() + delay + Math.floor(Math.random() * Math.max(1, delay * 0.2)));
@@ -247,8 +250,12 @@ export function createDiscoveryService({ env = process.env, fetchImpl = globalTh
     }
     await Promise.all(needs);
     if (!needs.length) counters.cacheHits += 1;
-    const trend = cache.get(trendKey) || trendCached || refreshed.get(trendKey) || { videos: [], fetchedAt: 0 };
-    const latest = cache.get(latestKey) || latestCached || refreshed.get(latestKey) || { videos: [], fetchedAt: 0 };
+    const trend = cache.get(trendKey) || trendCached || refreshed.get(trendKey) || {
+      videos: [], fetchedAt: 0, error: retryErrors.get(trendKey),
+    };
+    const latest = cache.get(latestKey) || latestCached || refreshed.get(latestKey) || {
+      videos: [], fetchedAt: 0, error: retryErrors.get(latestKey),
+    };
     const start = safePageOffset(pageToken);
     const pageSize = 20;
     const unique = (items) => {
