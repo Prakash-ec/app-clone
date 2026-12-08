@@ -55,7 +55,7 @@ class WaveChordPlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
-        database = WaveChordDatabase.buildPersistent(this)
+        database = WaveChordDatabase.getInstance(this)
         audioCacheManager = AudioCacheManager(this)
         equalizerProcessorA = WaveChordEqualizerProcessor()
         equalizerProcessorB = WaveChordEqualizerProcessor()

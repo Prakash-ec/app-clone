@@ -145,7 +145,7 @@ fun SearchScreen(
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = WaveChordPalette.GlassSurface,
                             labelColor = WaveChordPalette.InkPrimary,
-                            selectedContainerColor = WaveChordPalette.InkPrimary,
+                            selectedContainerColor = WaveChordPalette.ResonanceCyan,
                             selectedLabelColor = WaveChordPalette.ObsidianCanvas,
                         ),
                         border = null,

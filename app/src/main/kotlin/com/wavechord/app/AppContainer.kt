@@ -34,7 +34,7 @@ class AppContainer(context: Context) {
 
     val httpClient = WaveChordHttp.createClient(appContext)
     val networkMonitor = NetworkMonitor(appContext)
-    val database = WaveChordDatabase.buildPersistent(appContext)
+    val database = WaveChordDatabase.getInstance(appContext)
 
     val sessionStore = EncryptedSessionStore(appContext, deferLoad = true)
     val authManager = GoogleAuthManager(

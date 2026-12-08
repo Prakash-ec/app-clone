@@ -15,6 +15,24 @@
       background: #000000;
       overflow: hidden;
     }
+    /* Content scale modes for fit / zoom playback */
+    #player-container.scale-fit {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    #player-container.scale-fit #player {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+    }
+    #player-container.scale-fill {
+      overflow: hidden;
+    }
+    #player-container.scale-fill #player {
+      transform-origin: center center;
+    }
   </style>
 </head>
 <body>
@@ -99,6 +117,25 @@
       }
     }
 
+    function setContentScaleMode(mode) {
+      try {
+        var container = document.getElementById('player-container');
+        var playerEl = document.getElementById('player');
+        if (!container || !playerEl) return;
+        container.className = 'scale-' + mode;
+        if (mode === 'fill') {
+          var rect = container.getBoundingClientRect();
+          var screenRatio = rect.width / Math.max(rect.height, 1);
+          var videoRatio = 16 / 9;
+          var scale = screenRatio > videoRatio ? screenRatio / videoRatio : videoRatio / screenRatio;
+          playerEl.style.transform = 'scale(' + scale + ')';
+        } else {
+          playerEl.style.transform = 'scale(1)';
+        }
+        syncPlayerSize();
+      } catch (e) {}
+    }
+
     function createPlayerIfNeeded() {
       if (!isIframeApiReady || !pendingVideoId || player || typeof YT === 'undefined' || !YT.Player) {
         return;
@@ -162,6 +199,7 @@
         window.addEventListener('resize', syncPlayerSize);
       }
       emitDiagnostics('iframe_created');
+      setContentScaleMode('fit');
     }
 
     window.onYouTubeIframeAPIReady = function () {

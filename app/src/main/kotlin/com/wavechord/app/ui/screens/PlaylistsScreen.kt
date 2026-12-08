@@ -63,6 +63,7 @@ fun PlaylistsScreen(
     contentPadding: PaddingValues,
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
+    var playlistPendingDelete by remember { mutableStateOf<PlaylistModel?>(null) }
 
     LazyColumn(
         modifier = Modifier
@@ -77,8 +78,13 @@ fun PlaylistsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Text("Playlists", style = MaterialTheme.typography.headlineLarge)
-            Spacer(Modifier.height(10.dp))
+            Text("Your playlists", style = MaterialTheme.typography.headlineLarge)
+            Text(
+                "Keep the music you love close.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = WaveChordPalette.InkMuted,
+                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = { showCreateDialog = true }) {
                     Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
@@ -97,17 +103,33 @@ fun PlaylistsScreen(
 
         if (playlists.isEmpty()) {
             item {
-                Text(
-                    text = "No playlists yet.",
-                    color = WaveChordPalette.InkMuted,
-                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = WaveChordPalette.SlateElevated,
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(Icons.Rounded.QueueMusic, null, tint = WaveChordPalette.ResonanceCyan, modifier = Modifier.size(30.dp))
+                        Text("Start a collection", style = MaterialTheme.typography.titleLarge)
+                        Text("Save songs and videos together so they’re easy to find later.", color = WaveChordPalette.InkMuted)
+                        Button(onClick = { showCreateDialog = true }) {
+                            Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Create a playlist")
+                        }
+                    }
+                }
             }
         } else {
             items(playlists, key = { it.id }) { pl ->
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .clickable { onOpenPlaylist(pl.id) },
                     color = WaveChordPalette.SlateElevated,
                     border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
@@ -126,13 +148,30 @@ fun PlaylistsScreen(
                                 color = WaveChordPalette.InkMuted,
                             )
                         }
-                        IconButton(onClick = { onDeletePlaylist(pl.id) }) {
+                        IconButton(onClick = { playlistPendingDelete = pl }) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete playlist")
                         }
                     }
                 }
             }
         }
+    }
+
+    playlistPendingDelete?.let { playlist ->
+        AlertDialog(
+            onDismissRequest = { playlistPendingDelete = null },
+            title = { Text("Delete playlist?") },
+            text = { Text("“${playlist.title}” will be removed from your library.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeletePlaylist(playlist.id)
+                    playlistPendingDelete = null
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { playlistPendingDelete = null }) { Text("Cancel") }
+            },
+        )
     }
 
     if (showCreateDialog) {

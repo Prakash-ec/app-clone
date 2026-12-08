@@ -13,8 +13,10 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -29,6 +31,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -74,12 +77,11 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 
 enum class TopTab(val route: String, val label: String, val icon: ImageVector) {
-    DISCOVER("discover", "Home", Icons.Rounded.Home),
+    HOME("home", "Home", Icons.Rounded.Home),
     SHORTS("shorts", "Shorts", Icons.Rounded.PlayCircle),
-    SEARCH("search", "Search", Icons.Rounded.Search),
+    SUBSCRIPTIONS("subscriptions", "Subscriptions", Icons.Rounded.Subscriptions),
+    YOU("you", "You", Icons.Rounded.Person),
     LIBRARY("library", "Library", Icons.Rounded.LibraryMusic),
-    PLAYLISTS("playlists", "Playlists", Icons.AutoMirrored.Rounded.QueueMusic),
-    ACCOUNT("account", "Account", Icons.Rounded.AccountCircle),
 }
 
 private const val ROUTE_SETTINGS = "settings"
@@ -204,6 +206,8 @@ fun WaveChordApp(
         }
     }
 
+
+
     val navigateToVideo: (MediaTrack) -> Unit = { track ->
         val vid = track.youtubeVideoId
         if (!vid.isNullOrBlank()) {
@@ -243,7 +247,7 @@ fun WaveChordApp(
 
     val navigateToTab: (TopTab) -> Unit = { tab ->
         navController.navigate(tab.route) {
-            popUpTo(TopTab.DISCOVER.route) { saveState = true }
+            popUpTo(TopTab.HOME.route) { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
@@ -295,8 +299,7 @@ fun WaveChordApp(
                             containerColor = WaveChordPalette.ObsidianCanvas,
                         ) {
                             TopTab.entries.forEach { tab ->
-                                val selected = currentRoute == tab.route ||
-                                    (tab == TopTab.ACCOUNT && currentRoute == ROUTE_SETTINGS)
+                                val selected = currentRoute == tab.route
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = { navigateToTab(tab) },
@@ -311,9 +314,9 @@ fun WaveChordApp(
                                         )
                                     },
                                     colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = WaveChordPalette.InkPrimary,
-                                        selectedTextColor = WaveChordPalette.InkPrimary,
-                                        indicatorColor = WaveChordPalette.GlassSurface,
+                                        selectedIconColor = WaveChordPalette.YouTubeRed,
+                                        selectedTextColor = WaveChordPalette.YouTubeRed,
+                                        indicatorColor = Color.Transparent,
                                         unselectedIconColor = WaveChordPalette.InkMuted,
                                         unselectedTextColor = WaveChordPalette.InkMuted,
                                     ),
@@ -324,90 +327,113 @@ fun WaveChordApp(
                 }
             },
         ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize()) {
-                NavHost(
-                    navController = navController,
-                    startDestination = TopTab.DISCOVER.route,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    composable(TopTab.DISCOVER.route) {
-                        DiscoverScreen(
-                            discovery = discovery,
-                            selectedCategory = selectedCategory,
-                            isLoading = isDiscoveryLoading,
-                            meteredConnection = meteredConnection,
-                            activeSession = activeSession,
-                            favoriteIds = favoriteIds,
-                            onSelectCategory = { viewModel.selectCategory(it) },
-                            onRefresh = { viewModel.refreshDiscovery(force = true) },
-                            onOpenSearch = { navigateToTab(TopTab.SEARCH) },
-                            onOpenAuth = { navigateToTab(TopTab.ACCOUNT) },
-                            onOpenYouTubeTarget = navigateToVideoId,
-                            onSubscribeFeed = { viewModel.subscribeYouTubeFeed(it) },
-                            onOpenVideo = navigateToVideo,
-                            onOpenChannel = navigateToChannel,
-                            onPlayAudioList = { list, idx ->
-                                viewModel.playAudioTracks(list, idx)
-                                showNowPlaying = true
-                            },
-                            onToggleFavorite = { viewModel.toggleFavorite(it) },
-                            onAddToPlaylist = { playlistTargetTrack = it },
-                            onEnqueueNext = { viewModel.enqueueNext(it) },
-                            onDownloadTrack = { viewModel.downloadAuthorizedTrack(it) },
-                            contentPadding = innerPadding,
-                        )
-                    }
+             Box(modifier = Modifier.fillMaxSize()) {
+                 NavHost(
+                     navController = navController,
+                     startDestination = TopTab.HOME.route,
+                     modifier = Modifier.fillMaxSize(),
+                 ) {
+                     composable(TopTab.HOME.route) {
+                         DiscoverScreen(
+                             discovery = discovery,
+                             selectedCategory = selectedCategory,
+                             isLoading = isDiscoveryLoading,
+                             meteredConnection = meteredConnection,
+                             activeSession = activeSession,
+                             favoriteIds = favoriteIds,
+                             onSelectCategory = { viewModel.selectCategory(it) },
+                             onRefresh = { viewModel.refreshDiscovery(force = true) },
+                             onOpenSearch = { navigateToTab(TopTab.SUBSCRIPTIONS) },
+                             onOpenPlaylists = { navController.navigate("playlists") },
+                             onOpenAuth = { navigateToTab(TopTab.YOU) },
+                             onOpenYouTubeTarget = navigateToVideoId,
+                             onSubscribeFeed = { viewModel.subscribeYouTubeFeed(it) },
+                             onOpenVideo = navigateToVideo,
+                             onOpenChannel = navigateToChannel,
+                             onPlayAudioList = { list, idx ->
+                                 viewModel.playAudioTracks(list, idx)
+                                 showNowPlaying = true
+                             },
+                             onToggleFavorite = { viewModel.toggleFavorite(it) },
+                             onAddToPlaylist = { playlistTargetTrack = it },
+                             onEnqueueNext = { viewModel.enqueueNext(it) },
+                             onDownloadTrack = { viewModel.downloadAuthorizedTrack(it) },
+                             contentPadding = innerPadding,
+                         )
+                     }
 
-                    composable(TopTab.SHORTS.route) {
-                        LaunchedEffect(Unit) {
-                            viewModel.loadShorts()
-                        }
-                        ShortsScreen(
-                            videos = shortsVideos,
-                            selectedTopic = shortsTopic,
-                            isLoading = isShortsLoading,
-                            favoriteIds = favoriteIds,
-                            isInPipMode = isInPipMode,
-                            onSelectTopic = { viewModel.loadShorts(topic = it, forceRefresh = false) },
-                            onRefresh = { viewModel.loadShorts(forceRefresh = true) },
-                            onBeforePlaybackStart = { viewModel.pauseAudioFocusForYouTube() },
-                            onOpenFullPlayer = navigateToVideo,
-                            onOpenChannel = navigateToChannel,
-                            onToggleFavorite = { viewModel.toggleFavorite(it) },
-                            onAddToPlaylist = { playlistTargetTrack = it },
-                            contentPadding = innerPadding,
-                        )
-                    }
+                     composable(TopTab.SHORTS.route) {
+                         LaunchedEffect(Unit) {
+                             viewModel.loadShorts()
+                         }
+                         ShortsScreen(
+                             videos = shortsVideos,
+                             selectedTopic = shortsTopic,
+                             isLoading = isShortsLoading,
+                             favoriteIds = favoriteIds,
+                             isInPipMode = isInPipMode,
+                             onSelectTopic = { viewModel.loadShorts(topic = it, forceRefresh = false) },
+                             onRefresh = { viewModel.loadShorts(forceRefresh = true) },
+                             onBeforePlaybackStart = { viewModel.pauseAudioFocusForYouTube() },
+                             onOpenFullPlayer = navigateToVideo,
+                             onOpenChannel = navigateToChannel,
+                             onToggleFavorite = { viewModel.toggleFavorite(it) },
+                             onAddToPlaylist = { playlistTargetTrack = it },
+                             contentPadding = innerPadding,
+                         )
+                     }
 
-                    composable(TopTab.SEARCH.route) {
-                        SearchScreen(
-                            query = searchQuery,
-                            suggestions = searchSuggestions,
-                            isSearching = isSearching,
-                            isLoadingMore = isLoadingMoreSearch,
-                            result = searchResult,
-                            favoriteIds = favoriteIds,
-                            onQueryChange = { viewModel.updateSearchQuery(it) },
-                            onSubmitSearch = { viewModel.submitSearch(it) },
-                            onClearHistory = { viewModel.clearSearchHistory() },
-                            onLoadMore = { viewModel.loadMoreSearchResults() },
-                            onOpenSettingsForAuth = { navigateToTab(TopTab.ACCOUNT) },
-                            onOpenVideo = navigateToVideo,
-                            onPlayAudioList = { list, idx ->
-                                viewModel.playAudioTracks(list, idx)
-                                showNowPlaying = true
-                            },
-                            onOpenArtist = navigateToArtist,
-                            onOpenAlbum = navigateToAlbum,
-                            onToggleFavorite = { viewModel.toggleFavorite(it) },
-                            onAddToPlaylist = { playlistTargetTrack = it },
-                            onEnqueueNext = { viewModel.enqueueNext(it) },
-                            onDownloadTrack = { viewModel.downloadAuthorizedTrack(it) },
-                            contentPadding = innerPadding,
-                        )
-                    }
+                     composable(TopTab.SUBSCRIPTIONS.route) {
+                         SearchScreen(
+                             query = searchQuery,
+                             suggestions = searchSuggestions,
+                             isSearching = isSearching,
+                             isLoadingMore = isLoadingMoreSearch,
+                             result = searchResult,
+                             favoriteIds = favoriteIds,
+                             onQueryChange = { viewModel.updateSearchQuery(it) },
+                             onSubmitSearch = { viewModel.submitSearch(it) },
+                             onClearHistory = { viewModel.clearSearchHistory() },
+                             onLoadMore = { viewModel.loadMoreSearchResults() },
+                             onOpenSettingsForAuth = { navigateToTab(TopTab.YOU) },
+                             onOpenVideo = navigateToVideo,
+                             onPlayAudioList = { list, idx ->
+                                 viewModel.playAudioTracks(list, idx)
+                                 showNowPlaying = true
+                             },
+                             onOpenArtist = navigateToArtist,
+                             onOpenAlbum = navigateToAlbum,
+                             onToggleFavorite = { viewModel.toggleFavorite(it) },
+                             onAddToPlaylist = { playlistTargetTrack = it },
+                             onEnqueueNext = { viewModel.enqueueNext(it) },
+                             onDownloadTrack = { viewModel.downloadAuthorizedTrack(it) },
+                             contentPadding = innerPadding,
+                         )
+                     }
 
-                    composable(TopTab.LIBRARY.route) {
+                     composable(TopTab.YOU.route) {
+                         AccountScreen(
+                             authVault = authVault,
+                             authBanner = authBanner,
+                             isAuthLoading = isAuthLoading,
+                             vaultDiagnostics = viewModel.vaultDiagnostics,
+                             onSignInWithGoogle = {
+                                 activity?.let { viewModel.signInWithCredentialManager(it) }
+                             },
+                             onConnectYouTubeOAuth = onLaunchYouTubeOAuth,
+                             onRefreshYouTubeProfile = { viewModel.refreshYouTubeChannelProfile() },
+                             onSwitchAccount = { viewModel.switchAccount(it) },
+                             onLogoutAccount = { viewModel.logoutAccount(it) },
+                             onLogoutAll = { viewModel.logoutAllAccounts() },
+                             onDismissBanner = { viewModel.clearAuthBanner() },
+                             onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
+                             contentPadding = innerPadding,
+                             isGoogleSignInConfigured = viewModel.authManager.isGoogleSignInConfigured(),
+                             isYouTubeOAuthConfigured = viewModel.authManager.isYouTubeOAuthConfigured(),
+                         )
+                     }
+
+                     composable(TopTab.LIBRARY.route) {
                         LibraryScreen(
                             hasAudioPermission = hasAudioPermission,
                             localTracks = localTracks,
@@ -433,6 +459,7 @@ fun WaveChordApp(
                             onAddToPlaylist = { playlistTargetTrack = it },
                             onEnqueueNext = { viewModel.enqueueNext(it) },
                             onDeleteDownload = { viewModel.cancelOrDeleteDownload(it) },
+                            onRetryDownload = { viewModel.retryDownload(it) },
                             onPlayOfflineVideo = { mediaId, variantId -> navController.navigate("offlinevideo/$mediaId/$variantId") },
                             onPauseVideoDownload = { viewModel.pauseVideoDownload(it) },
                             onResumeVideoDownload = { viewModel.resumeVideoDownload(it) },
@@ -444,47 +471,25 @@ fun WaveChordApp(
                             onDownloadWaveChordVariant = { viewModel.downloadWaveChordVideoVariant(it) },
                             onStreamWaveChordVariant = { viewModel.streamWaveChordVideoVariant(it) },
                             contentPadding = innerPadding,
-                        )
-                    }
+                         )
+                     }
 
-                    composable(TopTab.PLAYLISTS.route) {
-                        PlaylistsScreen(
-                            playlists = playlists,
-                            hasYouTubeOAuth = activeSession?.hasYouTubeOAuth == true,
-                            onCreatePlaylist = { viewModel.createPlaylist(it) },
-                            onDeletePlaylist = { viewModel.deletePlaylist(it) },
-                            onImportYouTubePlaylists = { viewModel.importYouTubePlaylists() },
-                            onOpenPlaylist = { pid ->
-                                val enc = URLEncoder.encode(pid, "UTF-8")
-                                navController.navigate("playlist/$enc")
-                            },
-                            contentPadding = innerPadding,
-                        )
-                    }
+                     composable("playlists") {
+                         PlaylistsScreen(
+                             playlists = playlists,
+                             hasYouTubeOAuth = activeSession?.hasYouTubeOAuth == true,
+                             onCreatePlaylist = { viewModel.createPlaylist(it) },
+                             onDeletePlaylist = { viewModel.deletePlaylist(it) },
+                             onImportYouTubePlaylists = { viewModel.importYouTubePlaylists() },
+                             onOpenPlaylist = { pid ->
+                                 val enc = URLEncoder.encode(pid, "UTF-8")
+                                 navController.navigate("playlist/$enc")
+                             },
+                             contentPadding = innerPadding,
+                         )
+                     }
 
-                    composable(TopTab.ACCOUNT.route) {
-                        AccountScreen(
-                            authVault = authVault,
-                            authBanner = authBanner,
-                            isAuthLoading = isAuthLoading,
-                            vaultDiagnostics = viewModel.vaultDiagnostics,
-                            onSignInWithGoogle = {
-                                activity?.let { viewModel.signInWithCredentialManager(it) }
-                            },
-                            onConnectYouTubeOAuth = onLaunchYouTubeOAuth,
-                            onRefreshYouTubeProfile = { viewModel.refreshYouTubeChannelProfile() },
-                            onSwitchAccount = { viewModel.switchAccount(it) },
-                            onLogoutAccount = { viewModel.logoutAccount(it) },
-                            onLogoutAll = { viewModel.logoutAllAccounts() },
-                            onDismissBanner = { viewModel.clearAuthBanner() },
-                            onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
-                            contentPadding = innerPadding,
-                            isGoogleSignInConfigured = viewModel.authManager.isGoogleSignInConfigured(),
-                            isYouTubeOAuthConfigured = viewModel.authManager.isYouTubeOAuthConfigured(),
-                        )
-                    }
-
-                    composable(ROUTE_SETTINGS) {
+                     composable(ROUTE_SETTINGS) {
                         LaunchedEffect(Unit) {
                             if (connectionDiagnostics == null && !isTestingConnection) {
                                 viewModel.runConnectionTest()

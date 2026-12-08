@@ -27,7 +27,10 @@ import com.wavechord.core.model.OfflineDownloadItem
 import com.wavechord.core.network.WaveChordHttp
 import java.io.File
 import java.io.FileOutputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -68,6 +71,10 @@ class AuthorizedDownloadManager(
                 artist = track.artist,
                 sourceKind = track.sourceKind.name,
                 licenseLabel = track.licenseLabel ?: "Authorized Media",
+                streamUrl = url,
+                mimeType = track.mimeType ?: "audio/mpeg",
+                isDownloadable = track.isDownloadable,
+                licenseUrl = track.licenseUrl,
                 status = DownloadStatus.QUEUED.name,
                 updatedAtMs = now,
             ),
@@ -107,6 +114,31 @@ class AuthorizedDownloadManager(
             }
         }
         downloadDao.delete(trackId)
+    }
+
+    /** Re-queues a previously failed download using the persisted stream metadata. */
+    suspend fun retryDownload(trackId: String, wifiOnly: Boolean = true): Result<Unit> {
+        val existing = downloadDao.get(trackId)
+            ?: return Result.failure(IllegalArgumentException("This download is no longer in your library."))
+        if (existing.status == DownloadStatus.COMPLETED.name) {
+            return Result.failure(IllegalStateException("This download is already saved offline."))
+        }
+        val url = existing.streamUrl?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+            ?: return Result.failure(IllegalArgumentException("The original download link is no longer available. Find the track again to re-download it."))
+        val sourceKind = runCatching { MediaSourceKind.valueOf(existing.sourceKind) }
+            .getOrElse { return Result.failure(IllegalArgumentException("The download source is no longer supported.")) }
+        val track = MediaTrack(
+            id = existing.trackId,
+            title = existing.title,
+            artist = existing.artist,
+            sourceKind = sourceKind,
+            streamUrl = url,
+            isDownloadable = existing.isDownloadable,
+            licenseLabel = existing.licenseLabel,
+            licenseUrl = existing.licenseUrl,
+            mimeType = existing.mimeType,
+        )
+        return enqueueDownload(track, wifiOnly)
     }
 
     companion object {
@@ -149,7 +181,7 @@ class AuthorizedDownloadWorker(
         val streamUrl = inputData.getString(AuthorizedDownloadManager.KEY_STREAM_URL) ?: return Result.failure()
         val mimeType = inputData.getString(AuthorizedDownloadManager.KEY_MIME_TYPE) ?: "audio/mpeg"
 
-        val db = dbOverride ?: WaveChordDatabase.buildPersistent(applicationContext)
+        val db = dbOverride ?: WaveChordDatabase.getInstance(applicationContext)
         val dao = db.downloadDao()
 
         runCatching { setForeground(createForegroundInfo(title)) }
@@ -222,22 +254,40 @@ class AuthorizedDownloadWorker(
             }
             val partFile = File(dir, "$safeBase.$ext.part")
             val finalFile = File(dir, "$safeBase.$ext")
+            val stored = dao.get(trackId)
+
+            fun row(
+                status: String,
+                bytesDownloaded: Long = stored?.bytesDownloaded ?: 0L,
+                totalBytes: Long = stored?.totalBytes ?: 0L,
+                localFileUri: String? = stored?.localFileUri,
+                errorMessage: String? = null,
+                updatedAtMs: Long = System.currentTimeMillis(),
+            ): OfflineDownloadEntity = (
+                stored ?: OfflineDownloadEntity(
+                    trackId = trackId,
+                    title = title,
+                    artist = artist,
+                    sourceKind = sourceKind,
+                    licenseLabel = licenseLabel,
+                    streamUrl = streamUrl,
+                    mimeType = mimeType,
+                    status = status,
+                    updatedAtMs = updatedAtMs,
+                )
+                ).copy(
+                status = status,
+                bytesDownloaded = bytesDownloaded,
+                totalBytes = totalBytes,
+                localFileUri = localFileUri,
+                errorMessage = errorMessage,
+                updatedAtMs = updatedAtMs,
+            )
 
             try {
                 val availableBytes = StatFs(dir.absolutePath).availableBytes
                 if (availableBytes < MIN_FREE_SPACE_BYTES) {
-                    dao.upsert(
-                        OfflineDownloadEntity(
-                            trackId = trackId,
-                            title = title,
-                            artist = artist,
-                            sourceKind = sourceKind,
-                            licenseLabel = licenseLabel,
-                            status = DownloadStatus.FAILED.name,
-                            errorMessage = "Insufficient free device storage.",
-                            updatedAtMs = System.currentTimeMillis(),
-                        ),
-                    )
+                    dao.upsert(row(DownloadStatus.FAILED.name, errorMessage = "Insufficient free device storage."))
                     return@withContext Result.failure()
                 }
 
@@ -258,6 +308,7 @@ class AuthorizedDownloadWorker(
                     body.byteStream().use { input ->
                         FileOutputStream(partFile).use { out ->
                             while (true) {
+                                currentCoroutineContext().ensureActive()
                                 val read = input.read(buf)
                                 if (read <= 0) break
                                 out.write(buf, 0, read)
@@ -266,15 +317,11 @@ class AuthorizedDownloadWorker(
                                 if (now - lastProgressUpdate > 250L) {
                                     lastProgressUpdate = now
                                     dao.upsert(
-                                        OfflineDownloadEntity(
-                                            trackId = trackId,
-                                            title = title,
-                                            artist = artist,
-                                            sourceKind = sourceKind,
-                                            licenseLabel = licenseLabel,
+                                        row(
+                                            DownloadStatus.DOWNLOADING.name,
                                             bytesDownloaded = written,
                                             totalBytes = totalBytes,
-                                            status = DownloadStatus.DOWNLOADING.name,
+                                            localFileUri = null,
                                             updatedAtMs = now,
                                         ),
                                     )
@@ -287,35 +334,21 @@ class AuthorizedDownloadWorker(
                     check(partFile.renameTo(finalFile)) { "Failed to commit downloaded file" }
 
                     dao.upsert(
-                        OfflineDownloadEntity(
-                            trackId = trackId,
-                            title = title,
-                            artist = artist,
-                            sourceKind = sourceKind,
-                            licenseLabel = licenseLabel,
-                            localFileUri = Uri.fromFile(finalFile).toString(),
+                        row(
+                            DownloadStatus.COMPLETED.name,
                             bytesDownloaded = written,
                             totalBytes = if (totalBytes > 0L) totalBytes else written,
-                            status = DownloadStatus.COMPLETED.name,
-                            updatedAtMs = System.currentTimeMillis(),
+                            localFileUri = Uri.fromFile(finalFile).toString(),
                         ),
                     )
                 }
                 Result.success()
+            } catch (cancelled: CancellationException) {
+                partFile.delete()
+                throw cancelled
             } catch (e: Exception) {
                 partFile.delete()
-                dao.upsert(
-                    OfflineDownloadEntity(
-                        trackId = trackId,
-                        title = title,
-                        artist = artist,
-                        sourceKind = sourceKind,
-                        licenseLabel = licenseLabel,
-                        status = DownloadStatus.FAILED.name,
-                        errorMessage = e.message ?: "Download failed",
-                        updatedAtMs = System.currentTimeMillis(),
-                    ),
-                )
+                dao.upsert(row(DownloadStatus.FAILED.name, errorMessage = e.message ?: "Download failed"))
                 Result.failure()
             }
         }

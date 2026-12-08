@@ -1343,6 +1343,11 @@ class WaveChordRepository(
         return downloadManager.enqueueDownload(track, wifiOnly = settings.wifiOnlyDownloads)
     }
 
+    suspend fun retryDownload(trackId: String): Result<Unit> {
+        val settings = currentSettings()
+        return downloadManager.retryDownload(trackId, wifiOnly = settings.wifiOnlyDownloads)
+    }
+
     suspend fun cancelOrDeleteDownload(trackId: String) {
         downloadManager.cancelOrDelete(trackId)
     }

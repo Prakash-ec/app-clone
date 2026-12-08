@@ -6,7 +6,9 @@ import android.content.Context
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
+import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
+import androidx.media3.exoplayer.scheduler.PlatformScheduler
 import androidx.media3.exoplayer.scheduler.Scheduler
 import com.wavechord.core.database.OfflineVideoEntity
 import com.wavechord.core.database.WaveChordDatabase
@@ -30,25 +32,35 @@ class WaveChordVideoDownloadService : DownloadService(
 
     override fun getDownloadManager(): DownloadManager = VideoDownloadEngine.manager(this).also { manager ->
         if (progressListener == null) {
-            appDatabase = WaveChordDatabase.buildPersistent(applicationContext)
+            appDatabase = WaveChordDatabase.getInstance(applicationContext)
             progressListener = RoomProgressListener(appDatabase, scope)
             manager.addListener(progressListener!!)
         }
     }
 
-    override fun getScheduler(): Scheduler? = null
+    override fun getScheduler(): Scheduler = PlatformScheduler(this, JOB_ID)
 
     override fun getForegroundNotification(downloads: MutableList<Download>, notMetRequirements: Int): Notification {
         val active = downloads.count { it.state == Download.STATE_DOWNLOADING }
+        val queued = downloads.count { it.state == Download.STATE_QUEUED || it.state == Download.STATE_STOPPED }
         val title = if (active == 0) "WaveChord video downloads" else "Downloading $active video${if (active == 1) "" else "s"}"
-        val notification = Notification.Builder(this, CHANNEL_ID)
+        val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title)
-            .setContentText("${downloads.count { it.state == Download.STATE_QUEUED }} queued")
+            .setContentText("$queued queued")
             .setOngoing(active > 0)
             .setOnlyAlertOnce(true)
-            .setContentIntent(PendingIntent.getActivity(this, 0, packageManager.getLaunchIntentForPackage(packageName), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-            .build()
+        packageManager.getLaunchIntentForPackage(packageName)?.let { launchIntent ->
+            builder.setContentIntent(
+                PendingIntent.getActivity(
+                    this,
+                    0,
+                    launchIntent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            )
+        }
+        val notification = builder.build()
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             val manager = getSystemService(android.app.NotificationManager::class.java)
             if (manager.getNotificationChannel(CHANNEL_ID) == null) {
@@ -61,7 +73,6 @@ class WaveChordVideoDownloadService : DownloadService(
     override fun onDestroy() {
         progressListener?.let { VideoDownloadEngine.manager(this).removeListener(it) }
         progressListener = null
-        if (::appDatabase.isInitialized) appDatabase.close()
         scope.cancel()
         super.onDestroy()
     }
@@ -84,23 +95,21 @@ class WaveChordVideoDownloadService : DownloadService(
                     val speed = if (elapsedMs > 0L) ((bytes - (previous?.first ?: bytes)).coerceAtLeast(0L) * 1000L / elapsedMs) else 0L
                     samples[download.request.id] = bytes to now
                     val total = download.contentLength.takeIf { it > 0L } ?: row.totalBytes
-                    val state = when {
-                        finalException != null || download.state == Download.STATE_FAILED -> VideoDownloadStatus.FAILED
-                        download.state == Download.STATE_COMPLETED -> VideoDownloadStatus.COMPLETED
-                        download.state == Download.STATE_REMOVING -> VideoDownloadStatus.REMOVING
-                        download.state == Download.STATE_DOWNLOADING -> VideoDownloadStatus.DOWNLOADING
-                        download.state == Download.STATE_STOPPED -> VideoDownloadStatus.PAUSED
-                        else -> VideoDownloadStatus.QUEUED
+                    val state = videoDownloadStatusOf(download.state, finalException != null)
+                    val failureMessage = when {
+                        finalException != null -> finalException.message ?: finalException.javaClass.simpleName
+                        state == VideoDownloadStatus.FAILED -> "Download failed (reason ${download.failureReason}). Tap retry."
+                        else -> null
                     }
                     dao.upsert(
                         row.copy(
                             bytesDownloaded = bytes,
                             totalBytes = total,
-                            downloadSpeedBytesPerSec = speed,
+                            downloadSpeedBytesPerSec = if (state == VideoDownloadStatus.DOWNLOADING) speed else 0L,
                             estimatedRemainingMs = DownloadProgress.estimatedRemainingMs(bytes, total, speed),
                             localFilePath = if (state == VideoDownloadStatus.COMPLETED) "media3-cache:${download.request.id}" else row.localFilePath,
                             status = state.name,
-                            errorMessage = finalException?.javaClass?.simpleName,
+                            errorMessage = failureMessage,
                             updatedAtMs = now,
                         ),
                     )
@@ -111,30 +120,38 @@ class WaveChordVideoDownloadService : DownloadService(
 
     companion object {
         private const val NOTIFICATION_ID = 4221
+        private const val JOB_ID = 4222
         private const val CHANNEL_ID = "wavechord_video_downloads"
 
-        fun add(context: Context, request: androidx.media3.exoplayer.offline.DownloadRequest) {
+        private fun exists(context: Context, id: String): Boolean = runCatching {
+            VideoDownloadEngine.manager(context).downloadIndex.getDownload(id) != null
+        }.getOrDefault(false)
+
+        fun add(context: Context, request: DownloadRequest) {
             sendAddDownload(context, WaveChordVideoDownloadService::class.java, request, true)
         }
 
         fun pause(context: Context, id: String) {
-            sendSetStopReason(context, WaveChordVideoDownloadService::class.java, id, 1, true)
+            if (exists(context, id)) sendSetStopReason(context, WaveChordVideoDownloadService::class.java, id, 1, true)
         }
 
         fun resume(context: Context, id: String) {
-            sendSetStopReason(context, WaveChordVideoDownloadService::class.java, id, 0, true)
+            if (exists(context, id)) sendSetStopReason(context, WaveChordVideoDownloadService::class.java, id, 0, true)
         }
 
         fun remove(context: Context, id: String) {
-            sendRemoveDownload(context, WaveChordVideoDownloadService::class.java, id, true)
+            if (exists(context, id)) sendRemoveDownload(context, WaveChordVideoDownloadService::class.java, id, true)
         }
 
-        @OptIn(UnstableApi::class)
-        fun retry(context: Context, request: androidx.media3.exoplayer.offline.DownloadRequest) {
+        fun resumeDownloads(context: Context) {
+            sendResumeDownloads(context, WaveChordVideoDownloadService::class.java, true)
+        }
+
+        /** Removes any stale index entry and re-adds the request so retry works even after an interrupted process. */
+        fun retry(context: Context, request: DownloadRequest) {
             val manager = VideoDownloadEngine.manager(context)
-            manager.downloadIndex.getDownload(request.id) ?: return
-            manager.removeDownload(request.id)
-            manager.addDownload(request, 0)
+            if (manager.downloadIndex.getDownload(request.id) != null) manager.removeDownload(request.id)
+            sendAddDownload(context, WaveChordVideoDownloadService::class.java, request, true)
         }
     }
 }

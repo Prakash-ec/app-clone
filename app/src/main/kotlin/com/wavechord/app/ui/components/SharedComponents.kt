@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -190,8 +193,8 @@ fun YouTubeVideoFeedCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(WaveChordPalette.GlassSurface),
+                .clip(RoundedCornerShape(8.dp))
+                .background(WaveChordPalette.Elevation1),
         ) {
             if (!video.artworkUrl.isNullOrBlank()) {
                 AsyncImage(
@@ -213,7 +216,7 @@ fun YouTubeVideoFeedCard(
 
             if (video.durationMs > 0L) {
                 Surface(
-                    color = Color.Black.copy(alpha = 0.82f),
+                    color = Color.Black.copy(alpha = 0.85f),
                     shape = RoundedCornerShape(4.dp),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -238,20 +241,22 @@ fun YouTubeVideoFeedCard(
         ) {
             ChannelAvatarBadge(
                 name = video.channelTitle ?: video.artist,
-                modifier = Modifier.clickable(enabled = !video.channelId.isNullOrBlank() && onOpenChannel != null) {
-                    video.channelId?.let { cid -> onOpenChannel?.invoke(cid) }
-                },
+                modifier = Modifier
+                    .size(36.dp)
+                    .clickable(enabled = !video.channelId.isNullOrBlank() && onOpenChannel != null) {
+                        video.channelId?.let { cid -> onOpenChannel?.invoke(cid) }
+                    },
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = video.title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = WaveChordPalette.InkPrimary,
+                    color = WaveChordPalette.TextPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(2.dp))
                 val metaParts = buildList {
                     add(video.channelTitle ?: video.artist)
                     val views = formatCompactCount(video.viewCount)
@@ -261,8 +266,8 @@ fun YouTubeVideoFeedCard(
                 }
                 Text(
                     text = metaParts.joinToString(" • "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = WaveChordPalette.InkMuted,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = WaveChordPalette.TextSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -275,7 +280,7 @@ fun YouTubeVideoFeedCard(
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
                         contentDescription = "More options",
-                        tint = WaveChordPalette.InkMuted,
+                        tint = WaveChordPalette.TextSecondary,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -284,9 +289,13 @@ fun YouTubeVideoFeedCard(
                     onDismissRequest = { menuExpanded = false },
                 ) {
                     DropdownMenuItem(
-                        text = { Text(if (isFavorite) "Remove from Favorites" else "Save to Favorites") },
+                        text = { Text(if (isFavorite) "Remove from Favorites" else "Save to Favorites", color = WaveChordPalette.TextPrimary) },
                         leadingIcon = {
-                            Icon(if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null)
+                            Icon(
+                                if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                null,
+                                tint = if (isFavorite) WaveChordPalette.YouTubeRed else WaveChordPalette.TextSecondary
+                            )
                         },
                         onClick = {
                             menuExpanded = false
@@ -294,8 +303,8 @@ fun YouTubeVideoFeedCard(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Save to playlist") },
-                        leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, null) },
+                        text = { Text("Save to playlist", color = WaveChordPalette.TextPrimary) },
+                        leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, null, tint = WaveChordPalette.TextSecondary) },
                         onClick = {
                             menuExpanded = false
                             onAddToPlaylist(video)
@@ -303,7 +312,7 @@ fun YouTubeVideoFeedCard(
                     )
                     if (!video.channelId.isNullOrBlank() && onOpenChannel != null) {
                         DropdownMenuItem(
-                            text = { Text("Go to channel") },
+                            text = { Text("Go to channel", color = WaveChordPalette.TextPrimary) },
                             onClick = {
                                 menuExpanded = false
                                 onOpenChannel(video.channelId!!)
@@ -312,8 +321,8 @@ fun YouTubeVideoFeedCard(
                     }
                     if (onOpenInYouTube != null) {
                         DropdownMenuItem(
-                            text = { Text("Open in YouTube") },
-                            leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) },
+                            text = { Text("Open in YouTube", color = WaveChordPalette.TextPrimary) },
+                            leadingIcon = { Icon(Icons.Rounded.OpenInNew, null, tint = WaveChordPalette.TextSecondary) },
                             onClick = {
                                 menuExpanded = false
                                 onOpenInYouTube()
@@ -347,7 +356,7 @@ fun YouTubeVideoCompactRow(
     ) {
         Box(
             modifier = Modifier
-                .width(156.dp)
+                .fillMaxWidth(0.42f)
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(8.dp))
                 .background(WaveChordPalette.GlassSurface),
@@ -511,10 +520,10 @@ fun TrackRowItem(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         color = WaveChordPalette.SlateElevated,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder.copy(alpha = 0.6f)),
     ) {
         Row(
@@ -524,7 +533,7 @@ fun TrackRowItem(
             Box(
                 modifier = Modifier
                     .size(52.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(WaveChordPalette.GlassSurface),
                 contentAlignment = Alignment.Center,
             ) {
@@ -653,7 +662,8 @@ fun FrostedMiniPlayerBar(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onExpand),
-        color = Color(0xFF212121),
+        color = WaveChordPalette.SlateElevated,
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
         border = BorderStroke(0.5.dp, WaveChordPalette.HairlineBorder),
     ) {
         Row(
@@ -733,7 +743,10 @@ fun AddToPlaylistDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add to playlist") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(
                     text = track.title,
                     style = MaterialTheme.typography.bodyMedium,

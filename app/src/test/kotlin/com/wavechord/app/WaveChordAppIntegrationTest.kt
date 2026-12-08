@@ -204,6 +204,7 @@ class WaveChordAppIntegrationTest {
                     onSelectCategory = {},
                     onRefresh = {},
                     onOpenSearch = {},
+                    onOpenPlaylists = {},
                     onOpenAuth = {},
                     onOpenYouTubeTarget = {},
                     onSubscribeFeed = {},
@@ -218,10 +219,9 @@ class WaveChordAppIntegrationTest {
                 )
             }
         }
-        composeRule.onNodeWithText("WaveChord").assertIsDisplayed()
-        composeRule.onNodeWithText("Search or paste YouTube link").assertIsDisplayed()
+        composeRule.onNodeWithText("YouTube").assertIsDisplayed()
+        composeRule.onNodeWithText("Search").assertIsDisplayed()
         composeRule.onNodeWithText("Acoustic Session").assertIsDisplayed()
-        composeRule.onNodeWithText("Tech").assertIsDisplayed()
     }
 
     @Test

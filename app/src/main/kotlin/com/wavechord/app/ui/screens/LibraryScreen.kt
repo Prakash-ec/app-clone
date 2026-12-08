@@ -60,6 +60,7 @@ import com.wavechord.core.model.YouTubeFeedSource
 import com.wavechord.core.model.YouTubeFeedType
 import com.wavechord.core.database.OfflineVideoEntity
 import com.wavechord.core.model.WaveChordVideo
+import com.wavechord.core.model.VideoStreamType
 import com.wavechord.core.model.VideoVariant
 
 private enum class LibraryTab(val label: String) {
@@ -96,6 +97,7 @@ fun LibraryScreen(
     onAddToPlaylist: (MediaTrack) -> Unit,
     onEnqueueNext: (MediaTrack) -> Unit,
     onDeleteDownload: (String) -> Unit,
+    onRetryDownload: (String) -> Unit,
     onPlayOfflineVideo: (String, String) -> Unit,
     onPauseVideoDownload: (String) -> Unit,
     onResumeVideoDownload: (String) -> Unit,
@@ -299,12 +301,20 @@ fun LibraryScreen(
                                     IconButton(onClick = { onDeleteDownload(item.trackId) }) {
                                         Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove download")
                                     }
+                                    if (item.status == DownloadStatus.FAILED) {
+                                        IconButton(onClick = { onRetryDownload(item.trackId) }) {
+                                            Icon(Icons.Rounded.Refresh, contentDescription = "Retry download")
+                                        }
+                                    }
                                 }
                                 if (item.status == DownloadStatus.DOWNLOADING && item.totalBytes > 0L) {
                                     LinearProgressIndicator(
                                         progress = { (item.bytesDownloaded.toFloat() / item.totalBytes.toFloat()).coerceIn(0f, 1f) },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
+                                }
+                                item.errorMessage?.takeIf(String::isNotBlank)?.let { message ->
+                                    Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
@@ -346,16 +356,31 @@ fun LibraryScreen(
                             val labels = media.variants.filter { it.width > 0 && it.height > 0 }.map { it.qualityLabel }.distinct()
                             if (labels.isNotEmpty()) Text("Available: ${labels.joinToString()}", color = WaveChordPalette.InkMuted)
                             media.variants.filter { it.height > 0 && it.width > 0 }.forEach { variant ->
+                                val existingRow = offlineVideos.firstOrNull {
+                                    it.mediaId == media.mediaId && it.selectedVariantId == variant.id
+                                }
+                                val inProgress = existingRow != null && existingRow.status in setOf(
+                                    "QUEUED", "DOWNLOADING", "PAUSED", "REMOVING",
+                                )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     FilledTonalButton(
                                         onClick = { onStreamWaveChordVariant(variant) },
-                                        enabled = media.authorizationVerified && (variant.mimeType.startsWith("video/") || variant.streamType == com.wavechord.core.model.VideoStreamType.HLS),
+                                        enabled = media.authorizationVerified && variant.supportsWaveChordPlayback(),
                                     ) { Text("Stream ${variant.qualityLabel}") }
                                     Button(
                                         onClick = { onDownloadWaveChordVariant(variant) },
                                         enabled = media.authorizationVerified && media.authorization.canDownload(true) &&
-                                            (variant.mimeType.startsWith("video/") || variant.streamType == com.wavechord.core.model.VideoStreamType.HLS),
-                                    ) { Text("Download") }
+                                            variant.supportsWaveChordPlayback() && !inProgress &&
+                                            existingRow?.status != "COMPLETED",
+                                    ) {
+                                        Text(
+                                            when {
+                                                existingRow?.status == "COMPLETED" -> "Downloaded"
+                                                inProgress -> "In progress"
+                                                else -> "Download"
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -492,4 +517,14 @@ fun LibraryScreen(
             }
         }
     }
+}
+
+private fun VideoVariant.supportsWaveChordPlayback(): Boolean {
+    val mime = mimeType.substringBefore(';').trim().lowercase()
+    return mime.startsWith("video/") ||
+        streamType == VideoStreamType.HLS ||
+        streamType == VideoStreamType.DASH ||
+        mime == "application/vnd.apple.mpegurl" ||
+        mime == "application/x-mpegurl" ||
+        mime == "application/dash+xml"
 }

@@ -21,7 +21,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LyricsCacheEntity::class,
         AppSettingsEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class WaveChordDatabase : RoomDatabase() {
@@ -37,6 +37,12 @@ abstract class WaveChordDatabase : RoomDatabase() {
     abstract fun settingsDao(): SettingsDao
 
     companion object {
+        @Volatile
+        private var instance: WaveChordDatabase? = null
+
+        fun getInstance(context: Context): WaveChordDatabase = instance ?: synchronized(this) {
+            instance ?: buildPersistent(context).also { instance = it }
+        }
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE subscribed_feeds ADD COLUMN isAccountSubscription INTEGER NOT NULL DEFAULT 0")
@@ -83,13 +89,22 @@ abstract class WaveChordDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE offline_downloads ADD COLUMN streamUrl TEXT")
+                db.execSQL("ALTER TABLE offline_downloads ADD COLUMN mimeType TEXT")
+                db.execSQL("ALTER TABLE offline_downloads ADD COLUMN isDownloadable INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE offline_downloads ADD COLUMN licenseUrl TEXT")
+            }
+        }
+
         fun buildPersistent(context: Context): WaveChordDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 WaveChordDatabase::class.java,
                 "wavechord.db",
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
 
         fun buildInMemory(context: Context): WaveChordDatabase =

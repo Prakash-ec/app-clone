@@ -37,9 +37,11 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -97,6 +99,11 @@ import com.wavechord.player.youtube.YouTubePlayerController
 import com.wavechord.player.youtube.YouTubePlayerHost
 import com.wavechord.player.youtube.YouTubePlayerState
 
+enum class VideoContentScale {
+    Fit,
+    Fill
+}
+
 @Composable
 fun VideoPlayerScreen(
     videoId: String,
@@ -128,6 +135,8 @@ fun VideoPlayerScreen(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
     var showSlowLoadingActions by remember(videoId) { mutableStateOf(false) }
+    var videoContentScale by remember { mutableStateOf(VideoContentScale.Fit) }
+    var showContentScaleMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(videoId, playerState.status, playerState.errorMessage) {
         if (playerState.isBufferingOrLoading && playerState.errorMessage == null) {
@@ -191,17 +200,14 @@ fun VideoPlayerScreen(
             }
         }
 
-        // Official YouTube IFrame Player Surface (16:9 responsive, or full screen)
+        // Official YouTube IFrame Player Surface (centered, 16:9 responsive, or full screen)
+        val isFullscreen = detailState.isFullscreen || isInPipMode
         Box(
-            modifier = if (detailState.isFullscreen || isInPipMode) {
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            } else {
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
+            modifier = when {
+                isFullscreen && videoContentScale == VideoContentScale.Fill -> Modifier.fillMaxSize()
+                else -> Modifier.fillMaxWidth().aspectRatio(16f / 9f)
             }.background(Color.Black),
+            contentAlignment = Alignment.Center,
         ) {
             YouTubePlayerHost(
                 videoId = videoId,
@@ -209,6 +215,7 @@ fun VideoPlayerScreen(
                 onBeforePlaybackStart = onBeforePlaybackStart,
                 isInPipMode = isInPipMode,
                 onFullscreenRequested = onSetFullscreen,
+                contentScaleMode = if (videoContentScale == VideoContentScale.Fill) "fill" else "fit",
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -291,11 +298,12 @@ fun VideoPlayerScreen(
 
         if (isInPipMode) return@Column
 
-        // Compact YouTube-style Playback & Audio Controls Bar
-        Surface(
-            color = WaveChordPalette.SlateElevated,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        // Compact YouTube-style Playback & Audio Controls Bar (hidden in fullscreen)
+        if (!isFullscreen) {
+            Surface(
+                color = WaveChordPalette.SlateElevated,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -410,6 +418,37 @@ fun VideoPlayerScreen(
                                 contentDescription = "Toggle fullscreen",
                             )
                         }
+
+                        Box {
+                            IconButton(onClick = { showContentScaleMenu = true }) {
+                                Icon(
+                                    Icons.Rounded.AspectRatio,
+                                    contentDescription = "Zoom / fit to screen",
+                                    tint = if (videoContentScale == VideoContentScale.Fill) WaveChordPalette.StudioAmber else WaveChordPalette.InkPrimary,
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showContentScaleMenu,
+                                onDismissRequest = { showContentScaleMenu = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Fit to screen") },
+                                    onClick = {
+                                        showContentScaleMenu = false
+                                        videoContentScale = VideoContentScale.Fit
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.AspectRatio, contentDescription = null) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Zoom to fill") },
+                                    onClick = {
+                                        showContentScaleMenu = false
+                                        videoContentScale = VideoContentScale.Fill
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.ZoomIn, contentDescription = null) },
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -435,7 +474,8 @@ fun VideoPlayerScreen(
                     }
                 }
             }
-        }
+        } // closes Surface
+    } // closes if (!isFullscreen)
 
         if (!detailState.isFullscreen) {
             LazyColumn(

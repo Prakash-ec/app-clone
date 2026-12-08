@@ -158,6 +158,9 @@ interface OfflineVideoDao {
     @Query("SELECT * FROM offline_videos WHERE ownerUserId = :userId ORDER BY updatedAtMs DESC")
     fun observeForUser(userId: String): Flow<List<OfflineVideoEntity>>
 
+    @Query("SELECT * FROM offline_videos WHERE ownerUserId = :userId")
+    suspend fun getAllForUser(userId: String): List<OfflineVideoEntity>
+
     @Query("SELECT * FROM offline_videos WHERE mediaId = :mediaId AND ownerUserId = :userId LIMIT 1")
     suspend fun getForUser(mediaId: String, userId: String): OfflineVideoEntity?
 

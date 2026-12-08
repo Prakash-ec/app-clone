@@ -2,7 +2,6 @@ package com.wavechord.app.ui.screens
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,15 +22,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AddLink
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,6 +54,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.wavechord.app.data.DiscoverySnapshot
 import com.wavechord.app.data.FeedCategory
@@ -76,6 +78,7 @@ fun DiscoverScreen(
     onSelectCategory: (FeedCategory) -> Unit,
     onRefresh: () -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenPlaylists: () -> Unit,
     onOpenAuth: () -> Unit,
     onOpenYouTubeTarget: (String) -> Unit,
     onSubscribeFeed: (String) -> Unit,
@@ -90,6 +93,7 @@ fun DiscoverScreen(
 ) {
     val context = LocalContext.current
     var showYouTubeLinkDialog by remember { mutableStateOf(false) }
+    var showMoreActions by remember { mutableStateOf(false) }
 
     val feedVideos = remember(discovery.homeFeedVideos, discovery.youTubeShelves) {
         if (discovery.homeFeedVideos.isNotEmpty()) {
@@ -106,27 +110,29 @@ fun DiscoverScreen(
         contentPadding = PaddingValues(
             top = contentPadding.calculateTopPadding() + 6.dp,
             bottom = contentPadding.calculateBottomPadding() + 24.dp,
-            start = 14.dp,
-            end = 14.dp,
+            start = 0.dp,
+            end = 0.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         // YouTube Mobile Top App Bar
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(width = 34.dp, height = 24.dp)
-                                .clip(RoundedCornerShape(7.dp))
+                                .size(width = 32.dp, height = 22.dp)
+                                .clip(RoundedCornerShape(4.dp))
                                 .background(WaveChordPalette.YouTubeRed),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -134,38 +140,56 @@ fun DiscoverScreen(
                                 imageVector = Icons.Rounded.PlayArrow,
                                 contentDescription = null,
                                 tint = Color.White,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                         }
                         Text(
-                            text = "WaveChord",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = WaveChordPalette.InkPrimary,
-                            fontWeight = FontWeight.ExtraBold,
+                            text = "YouTube",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = WaveChordPalette.TextPrimary,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         IconButton(onClick = { showYouTubeLinkDialog = true }) {
                             Icon(
                                 imageVector = Icons.Rounded.AddLink,
                                 contentDescription = "Open or subscribe YouTube URL",
-                                tint = WaveChordPalette.InkPrimary,
+                                tint = WaveChordPalette.TextPrimary,
+                                modifier = Modifier.size(24.dp),
                             )
                         }
-                        IconButton(onClick = onOpenSearch) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = "Search",
-                                tint = WaveChordPalette.InkPrimary,
-                            )
-                        }
-                        IconButton(onClick = onRefresh) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Refresh feed",
-                                tint = WaveChordPalette.InkPrimary,
-                            )
+                        Box {
+                            IconButton(onClick = { showMoreActions = true }) {
+                                Icon(
+                                    Icons.Rounded.MoreVert,
+                                    contentDescription = "More home actions",
+                                    tint = WaveChordPalette.TextPrimary,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showMoreActions,
+                                onDismissRequest = { showMoreActions = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Playlists", style = MaterialTheme.typography.bodyMedium) },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = WaveChordPalette.TextPrimary, modifier = Modifier.size(20.dp)) },
+                                    onClick = {
+                                        showMoreActions = false
+                                        onOpenPlaylists()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Refresh feed", style = MaterialTheme.typography.bodyMedium) },
+                                    leadingIcon = { Icon(Icons.Rounded.Refresh, null, tint = WaveChordPalette.TextPrimary, modifier = Modifier.size(20.dp)) },
+                                    onClick = {
+                                        showMoreActions = false
+                                        onRefresh()
+                                    },
+                                )
+                            }
                         }
                         IconButton(onClick = onOpenAuth) {
                             val avatar = activeSession?.youtubeChannelAvatarUrl ?: activeSession?.avatarUrl
@@ -182,7 +206,7 @@ fun DiscoverScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.AccountCircle,
                                     contentDescription = "Sign in or Account",
-                                    tint = if (activeSession != null) WaveChordPalette.ResonanceCyan else WaveChordPalette.InkPrimary,
+                                    tint = if (activeSession != null) WaveChordPalette.AccentBlue else WaveChordPalette.TextPrimary,
                                     modifier = Modifier.size(28.dp),
                                 )
                             }
@@ -194,89 +218,45 @@ fun DiscoverScreen(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
                         .clip(RoundedCornerShape(24.dp))
                         .clickable(onClick = onOpenSearch),
-                    color = WaveChordPalette.GlassSurface,
+                    color = WaveChordPalette.Elevation1,
                     shape = RoundedCornerShape(24.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = null,
-                            tint = WaveChordPalette.InkMuted,
+                            tint = WaveChordPalette.TextSecondary,
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
-                            text = "Search or paste YouTube link",
+                            text = "Search",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = WaveChordPalette.InkMuted,
+                            color = WaveChordPalette.TextSecondary,
                         )
                     }
                 }
 
-                // Category Chips Row
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(FeedCategory.entries) { cat ->
-                        val selected = cat == selectedCategory
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onSelectCategory(cat) },
-                            label = {
-                                Text(
-                                    text = cat.label,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                )
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = WaveChordPalette.GlassSurface,
-                                labelColor = WaveChordPalette.InkPrimary,
-                                selectedContainerColor = WaveChordPalette.InkPrimary,
-                                selectedLabelColor = WaveChordPalette.ObsidianCanvas,
-                            ),
-                            border = null,
-                        )
-                    }
-                }
-
-                if (discovery.lastUpdatedAtMs != null || !discovery.refreshError.isNullOrBlank()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val updatedMinutes = discovery.lastUpdatedAtMs?.let {
-                            ((System.currentTimeMillis() - it).coerceAtLeast(0L) / 60_000L).toInt()
-                        }
-                        Text(
-                            text = when {
-                                !discovery.refreshError.isNullOrBlank() -> "Showing cached videos • Refresh failed"
-                                discovery.isStale -> "Showing older videos • Last updated ${updatedMinutes ?: 0} min ago"
-                                else -> "Updated ${updatedMinutes ?: 0} min ago"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (discovery.isStale || !discovery.refreshError.isNullOrBlank()) WaveChordPalette.StudioAmber else WaveChordPalette.InkMuted,
-                        )
-                        if (!discovery.refreshError.isNullOrBlank()) {
-                            TextButton(onClick = onRefresh) { Text("Retry") }
-                        }
-                    }
-                }
-
+                // Offline indicator
                 if (meteredConnection == null) {
                     Surface(
-                        color = WaveChordPalette.SlateElevated,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        color = WaveChordPalette.Surface,
+                        shape = RoundedCornerShape(8.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, WaveChordPalette.Border),
                     ) {
                         Text(
                             text = "Offline • Showing cached feeds",
                             style = MaterialTheme.typography.labelMedium,
-                            color = WaveChordPalette.StudioAmber,
+                            color = WaveChordPalette.WarningAmber,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
@@ -291,32 +271,53 @@ fun DiscoverScreen(
             }
         }
 
-        // YouTube-style 16:9 Home Video Feed
+        // YouTube-style Home Video Feed - mixed content shelves
         if (selectedCategory != FeedCategory.OPEN_AUDIO) {
             if (!isLoading && feedVideos.isEmpty()) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = WaveChordPalette.SlateElevated,
-                        border = BorderStroke(1.dp, WaveChordPalette.HairlineBorder),
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = WaveChordPalette.Surface,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, WaveChordPalette.Border),
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("No videos loaded for ${selectedCategory.label}", style = MaterialTheme.typography.titleMedium)
+                            Text("No videos loaded", style = MaterialTheme.typography.titleMedium, color = WaveChordPalette.TextPrimary)
                             Text(
                                 text = "Check your internet connection and tap Refresh, or paste any YouTube video URL using the link button above.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = WaveChordPalette.InkMuted,
+                                color = WaveChordPalette.TextSecondary,
                             )
                             TextButton(onClick = onRefresh) {
-                                Text("Retry")
+                                Text("Retry", style = MaterialTheme.typography.labelLarge, color = WaveChordPalette.YouTubeRed)
                             }
                         }
                     }
                 }
             } else {
+                // Main video feed shelf
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Recommended",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = WaveChordPalette.TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+
                 items(feedVideos, key = { "feed_${it.id}" }) { video ->
                     YouTubeVideoFeedCard(
                         video = video,
@@ -334,30 +335,33 @@ fun DiscoverScreen(
                                 }
                             }
                         },
+                        modifier = Modifier.padding(horizontal = 12.dp),
                     )
                 }
             }
         }
 
-        // Open Audio Shelves (Audius + Internet Archive) preserved on ALL and OPEN_AUDIO
+        // Open Audio Shelves (Audius + Internet Archive) - shown as separate shelves
         if (selectedCategory == FeedCategory.ALL || selectedCategory == FeedCategory.OPEN_AUDIO) {
             if (discovery.audiusTrending.isNotEmpty()) {
                 item {
-                    HorizontalDivider(color = WaveChordPalette.HairlineBorder)
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Open Music",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = WaveChordPalette.InkPrimary,
-                        )
-                        TextButton(onClick = { onPlayAudioList(discovery.audiusTrending, 0) }) {
-                            Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp))
-                            Text("Play All")
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Open Music",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = WaveChordPalette.TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            TextButton(onClick = { onPlayAudioList(discovery.audiusTrending, 0) }) {
+                                Text("Play All", style = MaterialTheme.typography.labelLarge, color = WaveChordPalette.YouTubeRed)
+                            }
                         }
                     }
                 }
@@ -373,23 +377,28 @@ fun DiscoverScreen(
                         onAddToPlaylist = onAddToPlaylist,
                         onEnqueueNext = onEnqueueNext,
                         onDownload = onDownloadTrack,
+                        modifier = Modifier.padding(horizontal = 12.dp),
                     )
                 }
             }
 
             if (discovery.internetArchiveFeatured.isNotEmpty()) {
                 item {
-                    Column {
-                        Text(
-                            text = "Creative Commons & Public Domain",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = WaveChordPalette.InkPrimary,
-                        )
-                        Text(
-                            text = "Internet Archive • Authorized streaming & offline saving",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = WaveChordPalette.InkMuted,
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Creative Commons & Public Domain",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = WaveChordPalette.TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
                 items(discovery.internetArchiveFeatured, key = { it.id }) { track ->
@@ -404,6 +413,7 @@ fun DiscoverScreen(
                         onAddToPlaylist = onAddToPlaylist,
                         onEnqueueNext = onEnqueueNext,
                         onDownload = onDownloadTrack,
+                        modifier = Modifier.padding(horizontal = 12.dp),
                     )
                 }
             }
@@ -433,21 +443,30 @@ private fun YouTubeUrlActionDialog(
     var input by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Open or Subscribe YouTube URL") },
+        title = { Text("Open or Subscribe YouTube URL", color = WaveChordPalette.TextPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "Paste a YouTube video link/ID to play immediately via Official Embed, or a Channel ID (UC...) / Playlist ID (PL...) to subscribe via public RSS.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = WaveChordPalette.InkMuted,
+                    color = WaveChordPalette.TextSecondary,
                 )
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    label = { Text("YouTube URL or ID") },
-                    placeholder = { Text("https://youtu.be/... or UC...") },
+                    label = { Text("YouTube URL or ID", color = WaveChordPalette.TextSecondary) },
+                    placeholder = { Text("https://youtu.be/... or UC...", color = WaveChordPalette.TextDisabled) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = WaveChordPalette.YouTubeRed,
+                        unfocusedBorderColor = WaveChordPalette.Border,
+                        focusedLabelColor = WaveChordPalette.YouTubeRed,
+                        unfocusedLabelColor = WaveChordPalette.TextSecondary,
+                        cursorColor = WaveChordPalette.YouTubeRed,
+                        focusedContainerColor = WaveChordPalette.Surface,
+                        unfocusedContainerColor = WaveChordPalette.Surface,
+                    ),
                 )
             }
         },
@@ -455,10 +474,15 @@ private fun YouTubeUrlActionDialog(
             Button(
                 onClick = { if (input.isNotBlank()) onSubmit(input.trim()) },
                 enabled = input.isNotBlank(),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = WaveChordPalette.YouTubeRed,
+                    contentColor = Color.White,
+                ),
             ) { Text("Open") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text("Cancel", color = WaveChordPalette.YouTubeRed) }
         },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
     )
 }

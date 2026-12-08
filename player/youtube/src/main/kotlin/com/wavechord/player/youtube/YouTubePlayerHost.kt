@@ -88,6 +88,7 @@ fun YouTubePlayerHost(
     modifier: Modifier = Modifier,
     isInPipMode: Boolean = false,
     onFullscreenRequested: ((Boolean) -> Unit)? = null,
+    contentScaleMode: String = "fit",
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -438,6 +439,19 @@ fun YouTubePlayerHost(
                 controller.loadVideo(safeId)
             } else {
                 controller.markInitialVideoLoading(safeId)
+            }
+        }
+    }
+
+    // Communicate the content scale mode (fit / fill) to the YouTube embed page.
+    LaunchedEffect(contentScaleMode, pageLoaded.value) {
+        if (!pageLoaded.value) return@LaunchedEffect
+        val script = "setContentScaleMode('${contentScaleMode}');"
+        mainHandler.post {
+            if (pageLoaded.value) {
+                webView.evaluateJavascript(script, null)
+            } else {
+                pendingScripts.add(script)
             }
         }
     }

@@ -12,6 +12,7 @@ import com.wavechord.app.BuildConfig
 import com.wavechord.app.data.ConnectionDiagnosticsSnapshot
 import com.wavechord.app.data.DiscoverySnapshot
 import com.wavechord.app.data.FeedCategory
+import com.wavechord.app.data.FeedRefreshManager
 import com.wavechord.app.data.UnifiedSearchResult
 import com.wavechord.core.auth.AuthVaultSnapshot
 import com.wavechord.core.auth.VaultSecurityDiagnostics
@@ -74,6 +75,13 @@ class MainViewModel(
     val youTubePlayerController = container.youTubePlayerController
     val playbackController = container.playbackController
     val videoDownloadRepository = container.videoDownloadRepository
+
+    // Feed refresh manager
+    private val feedRefreshManager = FeedRefreshManager(repo)
+    val feedRefreshState: StateFlow<FeedRefreshManager.RefreshState> = feedRefreshManager.refreshState
+    val feedIsStale: StateFlow<Boolean> = feedRefreshManager.isStale
+    val feedLastRefreshTimeMs: Long get() = feedRefreshManager.lastRefreshTimeMs
+
     val activeLocalUserId: String? get() = sessionStore.activeSession()?.sessionId
     private val _waveChordVideo = MutableStateFlow<WaveChordVideo?>(null)
     val waveChordVideo: StateFlow<WaveChordVideo?> = _waveChordVideo.asStateFlow()
@@ -331,6 +339,7 @@ class MainViewModel(
     private var searchJob: Job? = null
     private var searchDebounceJob: Job? = null
     private var lastLyricsTrackId: String? = null
+    private var lastReconciledUserId: String? = null
 
     init {
         viewModelScope.launch {
@@ -339,6 +348,12 @@ class MainViewModel(
                 sessionStore.recoverPendingTransitionOnStartup()
             }
             VideoDownloadEngine.configureAuthorization(BuildConfig.BACKEND_BASE_URL, sessionStore.activeSession()?.idToken)
+            sessionStore.activeSession()?.sessionId?.takeIf(String::isNotBlank)?.let { userId ->
+                lastReconciledUserId = userId
+                withContext(Dispatchers.IO) {
+                    runCatching { container.videoDownloadRepository.reconcile(userId) }
+                }
+            }
             repo.seedDefaultFeedsIfEmpty()
             refreshDiscovery(force = true)
             loadShorts(forceRefresh = true)
@@ -351,6 +366,13 @@ class MainViewModel(
             authVault.collect { vault ->
                 val token = vault.sessions.firstOrNull { it.sessionId == vault.activeSessionId }?.idToken
                 VideoDownloadEngine.configureAuthorization(BuildConfig.BACKEND_BASE_URL, token)
+                val userId = vault.sessions.firstOrNull { it.sessionId == vault.activeSessionId }?.sessionId
+                if (!userId.isNullOrBlank() && userId != lastReconciledUserId) {
+                    lastReconciledUserId = userId
+                    withContext(Dispatchers.IO) {
+                        runCatching { container.videoDownloadRepository.reconcile(userId) }
+                    }
+                }
             }
         }
         // Automatically load lyrics when active Media3 track changes
@@ -389,13 +411,15 @@ class MainViewModel(
     }
 
     fun selectCategory(category: FeedCategory) {
+        feedRefreshManager.setSelectedCategory(category)
         if (_selectedCategory.value == category && _discovery.value.homeFeedVideos.isNotEmpty()) return
         _selectedCategory.value = category
-        refreshDiscovery(force = false)
+        refreshDiscovery(force = true)
     }
 
     fun refreshDiscovery(force: Boolean = true) {
         val cat = _selectedCategory.value
+        feedRefreshManager.requestRefresh(category = cat, force = force, source = FeedRefreshManager.RefreshSource.MANUAL)
         discoveryJob?.cancel()
         discoveryJob = viewModelScope.launch {
             _isDiscoveryLoading.value = true
@@ -700,6 +724,15 @@ class MainViewModel(
         }
     }
 
+    fun retryDownload(trackId: String) {
+        viewModelScope.launch {
+            repo.retryDownload(trackId).fold(
+                onSuccess = { _statusMessage.value = "Download re-queued." },
+                onFailure = { err -> _statusMessage.value = err.message ?: "Download retry failed" },
+            )
+        }
+    }
+
     // Playlists
     fun createPlaylist(title: String, initialTrack: MediaTrack? = null) {
         viewModelScope.launch {
@@ -789,6 +822,7 @@ class MainViewModel(
     }
 
     fun setWifiOnlyDownloads(wifiOnly: Boolean) {
+        container.videoDownloadRepository.setWifiOnly(wifiOnly)
         viewModelScope.launch { repo.updateSettings { it.copy(wifiOnlyDownloads = wifiOnly) } }
     }
 
@@ -933,8 +967,20 @@ class MainViewModel(
         }
     }
 
+    fun onAppForegrounded() {
+        feedRefreshManager.setForeground(true)
+        feedRefreshManager.onAppForegrounded(_selectedCategory.value)
+    }
+
     fun onAppBackgrounded() {
         playbackController.pauseIfPreviewOnlyOnBackground()
+        feedRefreshManager.setForeground(false)
+        feedRefreshManager.onAppBackgrounded()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        feedRefreshManager.shutdown()
     }
 
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
